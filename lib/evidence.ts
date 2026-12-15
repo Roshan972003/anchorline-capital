@@ -171,7 +171,7 @@ async function ingestSec(db:DB, symbols:string[], now:Date, historicalCheck=fals
     cikCache = {items:new Map(Object.values(raw).map(cik => [cik.ticker,cik])),expires:+now+86_400_000};
   }
   let stored = 0;
-  for (const symbol of symbols.slice(0,2)) {
+  for (const symbol of symbols.slice(0,4)) {
     const company = cikCache.items.get(symbol);
     if (!company) continue;
     const key = String(company.cik_str).padStart(10,"0");
@@ -230,7 +230,7 @@ export async function ingestNews(db:DB, broker:PaperBroker, now:Date) {
     if (!token) break;
   }
   const sec = await ingestSec(db,[...secSymbols],now).then(filings=>({filings,error:null})).catch(error=>({filings:0,error:safeError(error)}));
-  return {newsObserved:stored,secFilings:sec.filings,secError:sec.error,secSymbols:Math.min(2,secSymbols.size),
+  return {newsObserved:stored,secFilings:sec.filings,secError:sec.error,secSymbols:Math.min(4,secSymbols.size),
     secConfigured:Boolean(process.env.SEC_USER_AGENT),feedPageCapReached:Boolean(token)};
 }
 

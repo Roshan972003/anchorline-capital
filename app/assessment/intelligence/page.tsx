@@ -15,6 +15,15 @@ export default async function Intelligence() {
     <header className="page-head persona-heading"><div><div className="section-label">Evidence, learning and operations</div>
       <h1>Signal intelligence</h1><p>Every decision with its source, what the system has learned about each publisher, and how it is being run. Persisted records only.</p></div></header>
     {!data?<p className="empty" role="status">Intelligence records are temporarily unavailable.</p>:<>
+    <section className="panel"><header className="panel-head"><h2>Discovery coverage</h2><span className="subtle">Since pilot start · Alpaca News and SEC EDGAR</span></header>
+      {data.coverage&&<div className="stats">
+        <div className="stat"><span>Articles ingested</span><strong>{data.coverage.ingested}</strong><small>{data.coverage.symbols} unique symbols</small></div>
+        <div className="stat"><span>Reached evidence review</span><strong>{Number(data.coverage.ingested)?`${Math.round(100*data.coverage.statuses.filter(x=>["abstained","candidate"].includes(x.status)).reduce((n,x)=>n+Number(x.count),0)/Number(data.coverage.ingested))}%`:"—"}</strong><small>Share of articles past the pre-filter</small></div>
+        <div className="stat"><span>Qualified signals</span><strong>{data.coverage.qualified}</strong><small>Passed evidence and risk gates</small></div>
+        <div className="stat"><span>Awaiting publisher access</span><strong>{data.coverage.blocked}</strong><small>Retried, never bypassed</small></div></div>}
+      {data.coverage&&<div className="score">{data.coverage.reasons.map(r=><div key={r.reason}><span>Rejection · {r.reason}</span><strong>{r.count}</strong></div>)}
+        {data.coverage.statuses.map(r=><div key={r.status}><span>Article state · {r.status}</span><strong>{r.count}</strong></div>)}</div>}
+    </section>
     <section className="panel"><header className="panel-head"><h2>Recent decisions and source evidence</h2><span className="subtle">Latest 25</span></header>
       <FilterTable label="decisions" filterLabel="Outcome" empty="No decisions are recorded yet."
         heads={["Symbol","Outcome","Reason","Source evidence","Decided (IST)"]}
