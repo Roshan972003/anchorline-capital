@@ -447,3 +447,4 @@ th {background:var(--surface-strong);color:var(--muted);}
 @keyframes shimmer {to {background-position:-200% 0;}}
 @media (prefers-reduced-motion:reduce) {.skeleton i {animation:none;}}
 @media (max-width:900px) {.persona-investment .stats {grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media (max-width:600px) {.persona-owner .stat>strong {font-size:21px;white-space:nowrap;}}
