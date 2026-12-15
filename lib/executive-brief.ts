@@ -10,7 +10,7 @@ export async function refreshExecutiveBrief(db:DB,now:Date) {
     const {rows}=await db.query<BriefFacts>(`SELECT equity::float,cash::float,exposure::float,
       (compliance->>'drawdownPct')::float drawdown,
       (compliance->>'cashPositive')::boolean "cashPositive",(compliance->>'reserveMet')::boolean "reserveMet",
-      (SELECT count(*)::int FROM outcomes) completed FROM snapshots ORDER BY recorded_at DESC LIMIT 1`);
+      (SELECT count(*)::int FROM outcomes WHERE closed_at<=deadline) completed FROM snapshots ORDER BY recorded_at DESC LIMIT 1`);
     const facts=rows[0];
     if (!facts) return {stage:"awaiting broker observation"};
     const key=briefKey(facts);

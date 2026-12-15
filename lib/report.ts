@@ -137,7 +137,7 @@ export async function finalPilotReport(db:DB,broker:PaperBroker,now:Date) {
       (SELECT count(DISTINCT broker_order_id) FROM fills WHERE side='buy') entries,
       (SELECT count(DISTINCT f.broker_order_id) FROM fills f JOIN broker_orders b ON b.id=f.broker_order_id JOIN order_intents i ON i.client_id=b.client_id
         WHERE f.side='buy' AND i.signal_id IS NOT NULL) linked,
-      (SELECT count(*) FROM outcomes) closed,(SELECT COALESCE(sum(pnl),0) FROM outcomes) realized,
+      (SELECT count(*) FROM outcomes WHERE closed_at<=deadline) closed,(SELECT COALESCE(sum(pnl),0) FROM outcomes) realized,
       (SELECT count(*) FROM outcomes WHERE closed_at>deadline) late,
       (SELECT count(*) FROM snapshots WHERE compliance->>'cashPositive'='false') cash,
       (SELECT count(*) FROM snapshots WHERE exposure>10 AND ny_session BETWEEN $1 AND $2) exposure,

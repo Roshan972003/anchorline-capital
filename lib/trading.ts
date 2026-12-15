@@ -246,6 +246,7 @@ export async function tradingTick(db:DB,broker:PaperBroker,now:Date) {
     if (!Number.isFinite(knownQty) || knownQty<=0) continue;
     const attempts=(await db.query<{n:string}>("SELECT count(*) n FROM order_intents WHERE trade_id=$1",[trade.intent.client_id])).rows[0].n;
     const clientId=brokerClientId("exit",trade.intent.client_id+":"+attempts);
+    if (sessionDate(now)>PILOT_END) await audit(db,"risk.post_pilot_recovery",{symbol:position.symbol,deadline:trade.deadline,note:"Late exit-only liquidation after the pilot; compliance breach, not a within-pilot completed trade"});
     const result=await sendIntent(db,broker,{client_order_id:clientId,symbol:position.symbol,side:"sell",qty:String(Number(knownQty.toFixed(8))),
       type:"market",time_in_force:"day"},reason,trade.deadline,undefined,undefined,trade.intent.client_id);
     exits.push(result);

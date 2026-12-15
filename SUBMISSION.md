@@ -1,0 +1,53 @@
+# Anchorline Capital — submission
+
+AI with Mihirr Sose, Term 2 end-term build: the news-driven paper-trading pilot.
+
+## Links
+- Production dashboard: https://anchorline-capital-iota.vercel.app/assessment
+- GitHub: https://github.com/Roshan972003/anchorline-capital
+- Operational mailbox (sends reports, receives policy changes): shaik_roshan@pg27.mesaschool.co
+- Faculty report recipient: squad_1@pg27.mesaschool.co
+
+No credentials are in this repository. The Alpaca Paper key pair is supplied through the faculty form, not here.
+
+## Access
+- No sign-in is needed. Open the dashboard link and choose a view in the sidebar: **Investment Head** (Karthik), **Owner** (Mr Anand), **Family Representative**, **Signal intelligence**, **Pilot scorecard**.
+- Public pages are read-only and expose no mail, sender addresses, tokens or controls. The family view is an illustrative equal share across 14 families, because per-family allocations were not provided.
+- The protected console (`/console`) uses Google sign-in for the Super Admin only. It holds the policy editor, order ledgers, provider checks and CSV exports.
+
+## Architecture
+Next.js on Vercel; Neon PostgreSQL as the system of record; Alpaca Paper for orders and broker records (paper host only); Alpaca News and SEC EDGAR for discovery; Gemini for batched evidence analysis, with deterministic TypeScript for sizing, risk and exits; Gmail API for reports and policy intake; QStash calling one authenticated scheduler endpoint every five minutes. Entries and exits are keyed by deterministic order IDs, advisory locks and signed-delivery replay protection.
+
+## Implemented requirements
+- $100,000 Alpaca Paper portfolio, no real money.
+- Autonomous operation across US sessions, December 14–18.
+- Entries only from a specific news or filing event, with a written reason and source link per trade.
+- Maximum 10% single-stock exposure, positive cash and a cash reserve.
+- Exit within three trading days; exits start 40 minutes before the deadline and are retried. If a halt or outage leaves a position open past the December 18 close, exit-only recovery continues on the next session, new entries stay disabled, and the exit is logged as a post-pilot recovery and compliance breach. It is not counted as a within-pilot completed trade.
+- Source credibility updated only from closed trades.
+- Authenticated faculty policy emails: exact sender, DKIM evidence, validation, versioning, deduplication.
+- Daily pre-open faculty report, including quiet-day explanations.
+- Three stakeholder dashboards, daily model operating costs, five-day timeline and scorecard.
+- Requirement-by-requirement evidence: [ASSIGNMENT_COMPLIANCE.md](ASSIGNMENT_COMPLIANCE.md).
+
+## Verified on production (December 15)
+- Paper execution armed; account active at $100,000 cash and equity; QStash running every five minutes with signed deliveries and reconciliations recorded in Neon.
+- Alpaca News and SEC ingestion running; evidence verification and abstentions recorded with reasons.
+- All dashboard views reachable anonymously, including light theme and mobile width.
+- 21 of 21 unit tests and 10 of 10 isolated PostgreSQL integration tests passed.
+
+## Pending pilot outcomes
+Not yet observed and not claimed: twenty completed round trips, the first genuine faculty report, a faculty-authored policy email, final December 18 exits and final performance. Completed trades are counted only from reconciled broker fills.
+
+## December 14 disclosure
+December 14 was a missed live session: the system was not trading-enabled that day. The scorecard records this. The December 14 retrospective is a separate archive of historical news, filings and quotes with a fixed evaluation cutoff. It contains no simulated fills, returns or learning, and is kept apart from real trades.
+
+## Deadline note
+The brief states December 13 EoD. The submission deadline communicated to the team was December 15 midnight IST. Both are recorded.
+
+## Known limitations
+- Some publishers return HTTP 403, so those articles are recorded as unverifiable abstentions; access restrictions are not bypassed.
+- Only about one in five fetched articles passes the evidence rules; low trade counts on quiet days are expected.
+- Model costs are list-price estimates from measured tokens; platform invoices are not included.
+- No benchmark comparison, because no aligned index series is available.
+- A position stranded by a halt or outage past the pilot is retried only when the next trading session opens.

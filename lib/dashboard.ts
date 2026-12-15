@@ -96,7 +96,7 @@ export async function overview(user:Identity) {
         SELECT COALESCE(sum((f.price-costs.basis)*f.qty),0) pnl FROM costs JOIN order_intents s ON s.trade_id=costs.client_id
         JOIN broker_orders o ON o.client_id=s.client_id JOIN fills f ON f.broker_order_id=o.id AND f.side='sell'
       )
-      SELECT (SELECT count(*) FROM outcomes) completed,
+      SELECT (SELECT count(*) FROM outcomes WHERE closed_at<=deadline) completed,
         (SELECT count(*) FROM outcomes WHERE closed_at>deadline) breaches, (SELECT pnl FROM realized) realized,
         (SELECT count(DISTINCT broker_order_id) FROM fills WHERE side='buy') entries,
         (SELECT count(*) FROM costs) linked`),

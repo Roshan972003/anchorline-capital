@@ -48,7 +48,7 @@ export async function publicAssessment(view:AssessmentView):Promise<PublicAssess
         FROM snapshots ORDER BY recorded_at DESC LIMIT 1`,[share,family]),
       db.query<{at:Date;value:string}>(`SELECT max(recorded_at) AS at,(array_agg(equity*$1::numeric ORDER BY recorded_at DESC))[1] AS value
         FROM snapshots GROUP BY date_bin('15 minutes',recorded_at,'2026-12-14'::timestamptz) ORDER BY at`,[share]),
-      family?null:db.query<PublicTotals>(`SELECT (SELECT count(*) FROM outcomes) completed,
+      family?null:db.query<PublicTotals>(`SELECT (SELECT count(*) FROM outcomes WHERE closed_at<=deadline) completed,
         (SELECT COALESCE(sum(pnl),0) FROM outcomes) realized,
         (SELECT count(*) FROM outcomes WHERE closed_at>deadline) breaches,
         (SELECT count(DISTINCT f.broker_order_id) FROM fills f WHERE side='buy') buys,
