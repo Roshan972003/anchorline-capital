@@ -1,7 +1,7 @@
 import { PaperBroker } from "@/lib/alpaca";
 import { entryEnabled, INITIAL_CAPITAL, safeError } from "@/lib/config";
 import { lockedJob } from "@/lib/db";
-import { analyzeNews, ingestNews, verifyGeminiGeneration } from "@/lib/evidence";
+import { analyzeNews, ingestNews, validateSecIngestion, verifyGeminiGeneration } from "@/lib/evidence";
 import { sendControlledReportTest } from "@/lib/gmail";
 import { schedulerIdentity } from "@/lib/scheduler-auth";
 
@@ -22,12 +22,13 @@ export async function POST(request:Request) {
   const sender=await schedulerIdentity(request,undefined,"/api/cron/validate");
   if (sender?.source!=="qstash") return new Response(null,{status:403});
   const operation=await command.text();
-  if (operation!=="market" && operation!=="mail") return new Response(null,{status:400});
+  if (operation!=="market" && operation!=="mail" && operation!=="sec") return new Response(null,{status:400});
   if (entryEnabled()) return new Response(null,{status:409});
   try {
     const result=await lockedJob("validation-"+operation,717020,async db=>{
       const now=new Date();
       if (operation==="mail") return {mail:await sendControlledReportTest(db,now)};
+      if (operation==="sec") return {sec:await validateSecIngestion(db,now)};
       const broker=new PaperBroker();
       const [alpaca,gemini,news]=await Promise.all([
         check(async()=>{

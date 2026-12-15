@@ -122,15 +122,15 @@ function newsRecord(article:NewsArticle) {
   return {id:`alpaca:${article.id}`,source:url.hostname.replace(/^www\./,""),url:url.href, headline:clean(article.headline),
     body,published_at:published,symbols:[...new Set(article.symbols.filter(s => /^[A-Z]{1,5}(?:\.[A-Z])?$/.test(s)))],metadata:{}};
 }
-async function saveNews(db:DB, item:Omit<Evidence,"content_hash">) {
+async function saveNews(db:DB, item:Omit<Evidence,"content_hash">, state:"pending"|"stale"="pending") {
   const hash = sha(JSON.stringify([item.headline,item.body,item.url,item.symbols]));
-  await db.query(`INSERT INTO news(id,content_hash,source,headline,body,url,published_at,symbols,metadata)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING`,
-  [item.id,hash,item.source,item.headline,item.body,item.url,item.published_at,item.symbols,JSON.stringify(item.metadata)]);
+  await db.query(`INSERT INTO news(id,content_hash,source,headline,body,url,published_at,symbols,metadata,analysis_status)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT DO NOTHING`,
+  [item.id,hash,item.source,item.headline,item.body,item.url,item.published_at,item.symbols,JSON.stringify(item.metadata),state]);
 }
 type Cik = {cik_str:number;ticker:string;title:string};
 let cikCache: {items:Map<string,Cik>;expires:number}|undefined;
-async function ingestSec(db:DB, symbols:string[], now:Date) {
+async function ingestSec(db:DB, symbols:string[], now:Date, historicalCheck=false) {
   const agent = process.env.SEC_USER_AGENT;
   if (!agent || !symbols.length) return 0;
   const init = {headers:{"User-Agent":agent}};
@@ -146,7 +146,12 @@ async function ingestSec(db:DB, symbols:string[], now:Date) {
     const data = await jsonRequest<{name:string;filings:{recent:{form:string[];acceptanceDateTime:string[];accessionNumber:string[];primaryDocument:string[]}}}>(
       "SEC",`https://data.sec.gov/submissions/CIK${key}.json`,init,4500);
     const recent = data.filings.recent;
-    const index = recent.form.findIndex((form,i) => ["8-K","6-K","10-K","10-Q"].includes(form) && isFresh(new Date(recent.acceptanceDateTime[i]),now));
+    const index = recent.form.findIndex((form,i) => {
+      if (!["8-K","6-K","10-K","10-Q"].includes(form)) return false;
+      const published=new Date(recent.acceptanceDateTime[i]);
+      const age=+now-+published;
+      return historicalCheck ? !isFresh(published,now) && age>0 && age<=180*86_400_000 : isFresh(published,now);
+    });
     if (index < 0) continue;
     const accession = recent.accessionNumber[index].replace(/-/g,"");
     const document = recent.primaryDocument[index];
@@ -155,13 +160,26 @@ async function ingestSec(db:DB, symbols:string[], now:Date) {
     if ((await db.query("SELECT 1 FROM news WHERE id=$1",[id])).rowCount) continue;
     const url = `https://www.sec.gov/Archives/edgar/data/${company.cik_str}/${accession}/${document}`;
     const body = await publicEvidence(url);
-    if (!body) continue;
+    if (!body) {
+      if (historicalCheck) throw new ServiceError("SEC",502,"filing document could not be read");
+      continue;
+    }
     await saveNews(db,{id, source:"sec.gov",url,headline:`${data.name} files Form ${recent.form[index]}`,
-      body:body.slice(0,8000),published_at:new Date(recent.acceptanceDateTime[index]),symbols:[symbol],metadata:{company:data.name}});
+      body:body.slice(0,8000),published_at:new Date(recent.acceptanceDateTime[index]),symbols:[symbol],metadata:{company:data.name}},
+    historicalCheck?"stale":"pending");
     stored++;
   }
   return stored;
 }
+export async function validateSecIngestion(db:DB,now:Date) {
+  const symbol="AAPL";
+  const stored=await ingestSec(db,[symbol],now,true);
+  const row=(await db.query<{published_at:Date}>(`SELECT published_at FROM news WHERE id LIKE 'sec:%'
+    AND symbols @> ARRAY[$1]::text[] AND analysis_status='stale' AND published_at<$2
+    ORDER BY published_at DESC LIMIT 1`,[symbol,new Date(+now-30*60*60_000)])).rows[0];
+  return {historicalFilingVerified:Boolean(row),stored,publishedAt:row?.published_at??null};
+}
+
 export async function ingestNews(db:DB, broker:PaperBroker, now:Date) {
   const start = new Date(+now-12*60*60_000).toISOString();
   let token: string|undefined;
