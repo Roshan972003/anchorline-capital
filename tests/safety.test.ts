@@ -123,7 +123,7 @@ const article:Evidence={id:"n1",content_hash:"h",source:"benzinga.com",headline:
   body:"Northstar wins major battery contract after a competitive process.", url:"https://www.benzinga.com/story",
   published_at:new Date(+now-15*60_000),symbols:["TEST"],metadata:{}};
 const claim:Interpretation={id:"n1",symbol:"TEST",company:"Northstar Corp",excerpt:"Northstar wins major battery contract",
-  summary:"Competitive award announcement",category:"contract",direction:"up",confidence:95,horizon:1,risks:["Sizing of award is unknown"]};
+  category:"contract",direction:"up",confidence:95,horizon:1,risks:["Sizing of award is unknown"]};
 test("missing, stale or mismatched evidence cannot be promoted",()=>{
   assert.ok(preliminary(article,now));
   assert.equal(preliminary({...article,published_at:new Date(+now-31*3600_000)},now),false);

@@ -63,7 +63,7 @@ export async function POST(request:Request) {
       }
       const newsProbe=()=>lockedJob("news",717013,async newsDb=>{
         const ingestion=await ingestNews(newsDb,broker,now);
-        const analysis=await check(()=>analyzeNews(newsDb,now));
+        const analysis=await analyzeNews(newsDb,now);
         return {...ingestion,analysis};
       }).catch(error=>({status:"failed" as const,detail:safeError(error)}));
       if (operation==="evidence") return {news:await newsProbe()};

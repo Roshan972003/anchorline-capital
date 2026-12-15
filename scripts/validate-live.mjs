@@ -21,6 +21,7 @@ try {
     if (result) {
       console.log(JSON.stringify(result));
       if (result.status!=="ok") process.exitCode=1;
+      else if (JSON.parse(result.detail)?.news?.status==="failed") process.exitCode=1;
       break;
     }
     if (attempt===14) console.log("Validation was queued. Read its result in job_runs.");

@@ -83,9 +83,9 @@ test("news to learning lifecycle verifies publisher evidence, reconciles a lost 
       const [item]=JSON.parse(request.contents[0].parts[0].text);
       assert.equal(item.publisherText,publisherQuote);
       assert.equal(item.feedHeadline,"Northstar secures battery contract");
-      return Response.json({candidates:[{content:{parts:[{text:JSON.stringify([{id:item.id,symbol:"TEST",
-        company:"Northstar",excerpt:publisherQuote,summary:publisherQuote,category:"contract",direction:"up",
-        confidence:95,horizon:1,risks:["Financial terms unavailable"]}])}]}}]});
+      return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({claims:[{id:item.id,symbol:"TEST",
+        company:"Northstar",excerpt:publisherQuote,category:"contract",direction:"up",
+        confidence:95,horizon:1,risks:["Financial terms unavailable"]}]})}]}}]});
     }
     if (path==="/v2/account") return Response.json({id:"paper-fixture",cash:String(cash),equity:String(cash+holdings.reduce((n,pos)=>n+Number(pos.market_value),0)),
       buying_power:String(cash),status:"ACTIVE",currency:"USD",trading_blocked:false,account_blocked:false});
