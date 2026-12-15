@@ -293,7 +293,12 @@ async function deliverOnce(db:DB,auth:MailSender,mail:OutboundMail) {
 export async function pollInbox(db:DB,now:Date,verifyMessage:typeof inspectMail=inspectMail) {
   const date=sessionDate(now);
   if (date<PILOT_START || date>PILOT_END) return {stage:"outside pilot"};
-  const auth=await mailboxAccess(db);
+  const auth=await mailboxAccess(db).catch(error => {
+    if (error instanceof ServiceError && error.service==="Gmail" &&
+        error.status===401 && error.message==="Gmail 401 (mailbox not linked)") return null;
+    throw error;
+  });
+  if (!auth) return {stage:"waiting for Gmail authorization"};
   const label=process.env.GMAIL_ASSIGNMENT_LABEL?.trim();
   if (![FACULTY,auth.mailbox].every(value=>emailPattern.test(value)) ||
       (label && !/^[a-z0-9_/-]{1,64}$/i.test(label))) throw new Error("Invalid assignment email configuration");

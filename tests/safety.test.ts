@@ -10,7 +10,7 @@ import { FACULTY, authorizedCron, sessionDate } from "../lib/config";
 import { PAPER_ORIGIN, PaperBroker, type Account, type Order, type Position, type Session } from "../lib/alpaca";
 import { exposure, exitReason, holdingDeadline, pendingBuys, policySchema, sessionTime, sizeEntry, tradingWindow } from "../lib/risk";
 import { companyMatches, evidenceURL, preliminary, supportsEntry, usageCost, verifyClaim, type Evidence, type Interpretation } from "../lib/evidence";
-import { gmailMetadata, inspectMail, messageMime, policyFromMail, refreshAccess, seal, sendControlledReportTest, unseal } from "../lib/gmail";
+import { gmailMetadata, inspectMail, messageMime, policyFromMail, pollInbox, refreshAccess, seal, sendControlledReportTest, unseal } from "../lib/gmail";
 import { aggregateFills, brokerClientId, canAttemptExit, learningScore } from "../lib/trading";
 import { MAY_OPERATE, ownFamily } from "../lib/auth";
 import { reportWindow } from "../lib/report";
@@ -297,4 +297,16 @@ test("controlled validation checks the test recipient before loading Gmail crede
   await assert.rejects(sendControlledReportTest(db as never,now),/distinct controlled/);
   process.env.REPORT_TEST_RECIPIENT=FACULTY.toUpperCase();
   await assert.rejects(sendControlledReportTest(db as never,now),/distinct controlled/);
+});
+
+test("an unlinked Gmail mailbox is a normal wait state without remote requests",async t=>{
+  const previous=process.env.OPERATIONAL_GMAIL_ADDRESS;
+  process.env.OPERATIONAL_GMAIL_ADDRESS="operator@example.test";
+  t.after(()=>{
+    if (previous===undefined) delete process.env.OPERATIONAL_GMAIL_ADDRESS;
+    else process.env.OPERATIONAL_GMAIL_ADDRESS=previous;
+  });
+  t.mock.method(globalThis,"fetch",async()=>assert.fail("Provider request without mailbox authorization"));
+  const db={query:async()=>({rows:[]})};
+  assert.deepEqual(await pollInbox(db as never,now),{stage:"waiting for Gmail authorization"});
 });
