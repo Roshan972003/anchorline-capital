@@ -275,6 +275,17 @@ test("daily report uses the broker calendar, measured fills and the controlled G
   assert.ok(operations.mailbox?.refreshed_at);
   assert.ok(operations.sent.some(mail=>mail.status==="sent"));
 
+  process.env.REPORT_DELIVERY_MODE="faculty";
+  t.after(()=>{delete process.env.REPORT_DELIVERY_MODE;});
+  const facultyReport=()=>dailyReport(db,new PaperBroker("mock","mock"),new Date("2026-12-16T14:04:00Z"));
+  assert.equal((await facultyReport()).stage,"sent");
+  assert.equal((await facultyReport()).stage,"sent");
+  assert.equal(messages,2);
+  const faculty=(await db.query("SELECT recipient,plain,status FROM outgoing_mail WHERE id=$1",
+    ["daily:2026-12-16:faculty@example.test"])).rows[0];
+  assert.equal(faculty.recipient,"faculty@example.test");
+  assert.equal(faculty.status,"sent");
+  assert.match(faculty.plain,/Reviewed news[\s\S]+Northstar secures battery contract/);
   process.env.EMAIL_DELIVERY_ENABLED="false";
 });
 

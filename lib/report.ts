@@ -1,7 +1,8 @@
 import type { PaperBroker, Session } from "./alpaca";
 import { FACULTY, INITIAL_CAPITAL, IST, mailEnabled, PILOT_END, PILOT_START, sessionDate } from "./config";
 import type { DB } from "./db";
-import { escapeHTML, mailboxAccess, sendOnce } from "./gmail";
+import { escapeHTML, mailboxAccess, reportTestRecipient, sendOnce } from "./gmail";
+import { evidenceURL } from "./evidence";
 import { sessionTime } from "./risk";
 
 export function reportWindow(session:Session,now:Date) {
@@ -19,7 +20,7 @@ export async function dailyReport(db:DB,broker:PaperBroker,now:Date,preview=fals
   const saved=(await db.query<Session>(`SELECT session_date::text AS date,open_local AS "open",close_local AS "close" FROM market_sessions WHERE session_date=$1`,[date])).rows[0];
   const calendar=saved ? [saved] : await broker.calendar(date,date);
   const session=calendar.find(item=>item.date===date);
-  const recipient=process.env.REPORT_TEST_RECIPIENT?.trim().toLowerCase()||FACULTY;
+  const recipient=reportTestRecipient()||FACULTY;
   if (!recipient) return {status:"recipient-not-configured"};
   if (!session || !reportWindow(session,now)) {
     return {stage:"waiting for pre-open window"};
@@ -43,6 +44,17 @@ export async function dailyReport(db:DB,broker:PaperBroker,now:Date,preview=fals
       WHERE name IN ('trading','inbox','news') ORDER BY name,started_at DESC`);
   const rejections=await db.query<{reason:string;n:string}>(`SELECT reason,count(*) n FROM decisions WHERE NOT accepted AND
       decided_at>=$1 GROUP BY reason ORDER BY count(*) DESC,reason LIMIT 5`,[new Date(+now-24*3600_000)]);
+  const reviewed=await db.query<{symbol:string;headline:string;url:string;analysis_status:string;published_at:Date}>(`
+    SELECT DISTINCT ON (s.symbol) s.symbol,n.headline,n.url,n.analysis_status,n.published_at
+    FROM signals s JOIN news n ON n.id=s.news_id AND n.content_hash=s.content_hash
+    WHERE n.analysis_status IN ('candidate','abstained') AND n.published_at BETWEEN $1 AND $2 AND s.created_at <= $2
+      AND NOT EXISTS (SELECT 1 FROM news newer WHERE newer.id=n.id AND newer.observed_at>n.observed_at)
+    ORDER BY s.symbol,n.published_at DESC
+  `,[new Date(+now-24*3600_000),now]);
+  const evidence=reviewed.rows.sort((a,b)=>+b.published_at-+a.published_at).slice(0,4).flatMap(item=>{
+    const url=evidenceURL(item.url)?.href;
+    return url ? [{line:`${item.symbol} · ${item.headline} · ${item.analysis_status==="candidate"?"Awaiting market and risk checks":"Abstained"}`,url}] : [];
+  });
   const observed=snapshot.rows[0];
   const last=outcomes.rows[0];
   const fees=process.env.INFRASTRUCTURE_USD_PER_DAY?.trim();
@@ -78,6 +90,7 @@ export async function dailyReport(db:DB,broker:PaperBroker,now:Date,preview=fals
   const plain=[`Anchorline Capital • ${date} US market session`,...facts.map(([label,value])=>`${label}: ${value}`),
     "", "Open positions",...(open.length?open:[observed?"None recorded":"Unavailable"]), "", "Activity",
     ...(activity.length?activity.map((line,i)=>line+(fills.rows[i].url?" "+fills.rows[i].url:"")):[quiet]),
+    "", "Reviewed news",...(evidence.length?evidence.map(item=>item.line+" "+item.url):["No recently verified news in this reporting window."]),
     "", "Earlier outcomes",...(previous.length?previous:["No completed outcomes recorded"]), "", "Risk policy",policyText,"","System health",healthText].join("\n");
   const list=(lines:string[])=>lines.map(line=>`<li style="margin-bottom:8px">${escapeHTML(line)}</li>`).join("");
   const activityList=activity.map((line,i)=> {
@@ -92,12 +105,14 @@ export async function dailyReport(db:DB,broker:PaperBroker,now:Date,preview=fals
     <tr><td style="padding:22px"><table width="100%" style="border-collapse:collapse">${tableRows(facts)}</table>
     <h2 style="font-size:18px">Open positions</h2><ul>${list(open.length?open:[observed?"None recorded":"Unavailable"])}</ul>
     <h2 style="font-size:18px">Broker activity</h2><ul>${activityList||list([quiet])}</ul>
+    <h2 style="font-size:18px">Reviewed news</h2><ul>${evidence.length?evidence.map(item=>
+      `<li style="margin-bottom:8px">${escapeHTML(item.line)} <a href="${escapeHTML(item.url)}" style="color:#086353">Publisher</a></li>`).join(""):list(["No recently verified news in this reporting window."])}</ul>
     <h2 style="font-size:18px">Earlier outcomes</h2><ul>${list(previous.length?previous:["No completed outcomes recorded"])}</ul>
     <h2 style="font-size:18px">Policy and system health</h2><p>${escapeHTML(policyText)}</p><p>${escapeHTML(healthText)}</p></td></tr>
     </table></td></tr></table></body></html>`;
   if (preview) {
     return {stage:"rendered with delivery disabled",session:date,hasBrokerSnapshot:Boolean(observed),
-      fills:fills.rowCount??0,recentOutcomes:outcomes.rowCount??0,plainBytes:Buffer.byteLength(plain),htmlBytes:Buffer.byteLength(html)};
+      fills:fills.rowCount??0,reviewed:evidence.length,recentOutcomes:outcomes.rowCount??0,plainBytes:Buffer.byteLength(plain),htmlBytes:Buffer.byteLength(html)};
   }
   const id=`daily:${date}:${recipient}`;
   const auth=await mailboxAccess(db);

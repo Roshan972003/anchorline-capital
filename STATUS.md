@@ -2,7 +2,7 @@
 
 ## December 15 production checkpoint
 
-**Paper entries and ordinary email delivery are disabled.** The pilot runs on December 14–18, 2026 US exchange sessions. Keep entries disabled until the live readiness checks pass and the owner approves activation explicitly. See [READINESS.md](READINESS.md) for the assignment scorecard.
+**Alpaca Paper is armed.** The owner authorized activation on December 15. The 6:15 PM IST QStash job observed enabled execution and reconciled $100,000 equity and cash with no positions or orders. Session and risk gates remain active. The pilot runs December 14–18, 2026 on US exchange sessions. December 14 was missed. See [READINESS.md](READINESS.md) for the assignment scorecard.
 
 - Alpaca Paper returned an active USD account with $100,000 cash and equity, zero orders and positions, and the next opening at 8 PM IST on December 15. AAPL returned a genuine prior regular-session two-sided quote at 3:59:59 PM New York time on December 14 and a positive-volume prior bar. The pre-open snapshot lacked a usable two-sided quote. Neon holds the five December 14–18 Alpaca sessions, each 09:30–16:00 New York time.
 - Production ingested 16 Alpaca News observations and executed a `gemini-3.5-flash-lite` evidence batch on four publisher pages. One NDAQ excerpt matched the publisher exactly. The strategy recorded an abstention because the verified update did not support an entry. Two malformed model claims and one blocked publisher page yielded no entries.
@@ -15,7 +15,7 @@
 
 The release checks cover 20 safety tests and nine isolated PostgreSQL tests. The lifecycle fixture starts at news ingestion, runs an exact publisher evidence and Gemini response fixture, and continues through risk sizing, a lost broker response, partial fills, an exit, and source learning. Other fixtures exercise Gmail sender verification, policy application and deduplication, report timing/rendering/deduplication, and signed scheduler replay.
 
-The pre-activation checks support requesting explicit approval for initial Alpaca Paper entries. Keep both flags disabled pending authorization. Confirm the current regular-session quote when the market opens and retain the trading engine's freshness gate. Production fills, exits, learning and faculty delivery still require authorized pilot activity. The historical `sec` and no-send `report-preview` probes are available. The prior controlled email test is complete.
+Keep the existing QStash schedule and broker reconciliation running. The opening job may only submit at or after 8:05 PM IST and needs a qualifying event, a fresh regular-session quote and all risk gates. Production fills, exits, learning and faculty delivery still require authorized pilot activity. The historical `sec` and no-send `report-preview` probes are available. The prior controlled email test is complete.
 
 - [Public assessment](https://anchorline-capital-iota.vercel.app/assessment)
 - [Public GitHub repository](https://github.com/Roshan972003/anchorline-capital)
@@ -29,4 +29,10 @@ The pre-activation checks support requesting explicit approval for initial Alpac
 
 The production check confirmed all three public views and the scorecard are reachable, including desktop, tablet and mobile browser tests. The signed executive validation generated a capital-focused brief from the live $100,000 broker ledger, and the Owner page displayed the cached result. The public pages exposed no policy inbox or privileged controls. The scheduled 6:10 PM IST QStash run observed 27 news items, analyzed four publisher pages and verified two excerpts. Both opportunities abstained. The same run reconciled Alpaca and polled the scoped Gmail inbox. Neon recorded 68 signed deliveries and 27 broker snapshots, with zero paper orders, fills or ordinary reports.
 
-A validated series of aligned portfolio and index closes is unavailable, so benchmark comparison is omitted. Actual platform invoices and demonstrated trade outcomes remain open. Review the live opening quote after the market opens and obtain explicit paper activation approval before changing the execution flag.
+A validated series of aligned portfolio and index closes is unavailable, so benchmark comparison is omitted. Actual platform invoices and demonstrated trade outcomes remain open.
+
+## Faculty release checkpoint
+
+The faculty recipient matches the authorized configuration and the operational Gmail grant refreshed successfully during the scheduled inbox poll. The intended genuine report uses faculty delivery mode and the existing pre-open schedule. It includes recently verified news alongside actual activity and quiet-day reasons. The test routing configuration is retained, with controlled sends locked out in faculty mode. The first genuine report should be sent at the 6:55 PM IST scheduled tick and has not yet been confirmed at this checkpoint.
+
+The known-good paper-only rollback before the faculty change is Vercel deployment `anchorline-capital-kfcoe52nu-roshanbablu2003-3410s-projects.vercel.app`, from Git commit `7a6606c`. Do not use the earlier disabled deployment as a routine rollback while the pilot is running. The earlier pre-activation recovery point is `dpl_9N3v1mMu3SBbZJ3V9Qmv1LVuDzeM`.

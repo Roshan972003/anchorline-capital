@@ -238,16 +238,22 @@ export function messageMime({mailbox,recipient,subject,plain,html,id,reply}:{
 type OutboundMail={id:string;recipient:string;subject:string;plain:string;html?:string;reply?:string};
 type MailSender={access:string;mailbox:string};
 
+export function reportTestRecipient() {
+  return process.env.REPORT_DELIVERY_MODE==="faculty" ? undefined :
+    process.env.REPORT_TEST_RECIPIENT?.trim().toLowerCase() || undefined;
+}
+
 export async function sendOnce(db:DB,auth:MailSender,mail:OutboundMail) {
   if (!mailEnabled()) return "disabled";
-  const test=process.env.REPORT_TEST_RECIPIENT?.trim().toLowerCase();
+  const test=reportTestRecipient();
   if (mail.recipient!==FACULTY && mail.recipient!==test) throw new Error("Mail recipient outside allowed configuration");
   if (test && mail.recipient!==test) return "test-recipient-only";
   return deliverOnce(db,auth,mail);
 }
 
 export async function sendControlledReportTest(db:DB,now:Date) {
-  const recipient=process.env.REPORT_TEST_RECIPIENT?.trim().toLowerCase();
+  if (process.env.REPORT_DELIVERY_MODE==="faculty") throw new ServiceError("Gmail",409,"controlled delivery unavailable in faculty mode");
+  const recipient=reportTestRecipient();
   if (!recipient || !FACULTY || recipient===FACULTY || !emailPattern.test(recipient)) {
     throw new ServiceError("Gmail",400,"a distinct controlled report test recipient is required");
   }
@@ -349,7 +355,7 @@ export async function pollInbox(db:DB,now:Date,verifyMessage:typeof inspectMail=
         reason+=` Version ${updated.id}. ${Object.entries(parsed.settings).map(([key,value])=>`${key}=${value}`).join(", ")}.`;
       }
       await db.query("UPDATE incoming_mail SET status=$2,reason=$3 WHERE id=$1",[id,parsed.status,reason]);
-      if (mailEnabled() && !process.env.REPORT_TEST_RECIPIENT?.trim()) {
+      if (mailEnabled() && !reportTestRecipient()) {
         await db.query(`INSERT INTO outgoing_mail(id,recipient,subject,plain,status,reply_to)
           VALUES ($1,$2,'Anchorline received your message',$3,'queued',$4) ON CONFLICT DO NOTHING`,
           ["ack:"+id,FACULTY,reason,checked.messageId]);
@@ -358,7 +364,7 @@ export async function pollInbox(db:DB,now:Date,verifyMessage:typeof inspectMail=
     });
     if (acknowledgment) acknowledged++;
   }
-  if (mailEnabled() && !process.env.REPORT_TEST_RECIPIENT?.trim()) {
+  if (mailEnabled() && !reportTestRecipient()) {
     const outbox=(await db.query<{id:string;recipient:string;subject:string;plain:string;reply_to:string|null}>(`
       SELECT id,recipient,subject,plain,reply_to FROM outgoing_mail WHERE id LIKE 'ack:%'
       AND status IN ('queued','reserved','uncertain') AND created_at>now()-interval '2 days'

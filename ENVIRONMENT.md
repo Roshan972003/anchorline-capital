@@ -21,7 +21,7 @@ Enter production values in [Vercel Production Environment Variables](https://ver
 | Application secrets | `SESSION_SECRET`, `CRON_SECRET`, `TOKEN_ENCRYPTION_KEY` |
 | Neon | `DATABASE_URL_UNPOOLED` or `POSTGRES_URL_NON_POOLING`. A direct `DATABASE_URL` can be used for local development |
 | QStash | `QSTASH_URL`, `QSTASH_TOKEN`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY`, injected by the Vercel integration |
-| Safety gates | `PAPER_EXECUTION_ENABLED=false`, `EMAIL_DELIVERY_ENABLED=false` |
+| Safety gates | `PAPER_EXECUTION_ENABLED`, `EMAIL_DELIVERY_ENABLED` and `REPORT_DELIVERY_MODE`. Default to disabled when setting up a new environment. The authorized production pilot uses `true`, `true` and `faculty` respectively. |
 
 Optional variables are `ALPACA_DATA_FEED` (default `iex`), `GMAIL_ASSIGNMENT_LABEL`, `GEMINI_INPUT_USD_PER_MILLION`, `GEMINI_OUTPUT_USD_PER_MILLION` and `INFRASTRUCTURE_USD_PER_DAY`. Token-based cost estimates default to the standard paid rates for Gemini 3.5 Flash-Lite. Set the override variables for a different verified rate. [Google pricing](https://aistudio.google.com/docs/pricing#gemini-3-5-flash-lite) Keep GitHub Actions fallback credentials in repository **Actions secrets** only if that separate fallback is enabled. The active QStash schedule does not depend on GitHub repository secrets.
 
