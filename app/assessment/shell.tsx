@@ -8,7 +8,6 @@ const links=[
   {id:"owner",label:"Owner",icon:BriefcaseBusiness},
   {id:"family",label:"Family Representative",icon:House},
   {id:"intelligence",label:"Signal intelligence",icon:Radar},
-  {id:"intelligence",label:"Signal intelligence",icon:Radar},
   {id:"scorecard",label:"Pilot scorecard",icon:ClipboardCheck},
 ] as const;
 
