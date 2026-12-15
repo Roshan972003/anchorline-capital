@@ -1,4 +1,5 @@
 import { database } from "./db";
+import { PILOT_START, PILOT_END } from "./config";
 
 export async function pilotObservations() {
   try {
@@ -19,6 +20,26 @@ export async function pilotObservations() {
           THEN 'A verified publisher excerpt did not support a long entry.' ELSE NULL END quiet_reason
     `,[process.env.FACULTY_EMAIL?.trim().toLowerCase()??""]);
     return rows[0]??null;
+  } catch {
+    return null;
+  }
+}
+
+export async function pilotTimeline() {
+  try {
+    const {rows}=await database().query<{date:string;open:string|null;close:string|null;open_armed:string;fills:string;closed:string;report:boolean;latest_equity:string|null}>(`
+      WITH pilot_days AS (SELECT generate_series($1::date,$2::date,'1 day')::date day)
+      SELECT d.day::text AS date,c.open_local AS open,c.close_local AS close,
+        (SELECT count(*) FROM snapshots s WHERE s.ny_session=d.day AND s.compliance->>'paperEnabled'='true'
+          AND s.compliance->>'isOpen'='true') open_armed,
+        (SELECT count(*) FROM fills f WHERE (f.filled_at AT TIME ZONE 'America/New_York')::date=d.day) fills,
+        (SELECT count(*) FROM outcomes o WHERE (o.closed_at AT TIME ZONE 'America/New_York')::date=d.day) closed,
+        EXISTS (SELECT 1 FROM outgoing_mail m WHERE m.id='daily:'||d.day||':'||$3 AND m.recipient=$3 AND m.status='sent') report,
+        (SELECT s.equity FROM snapshots s WHERE s.ny_session=d.day AND s.compliance->>'paperEnabled'='true'
+          AND s.compliance->>'isOpen'='true' ORDER BY s.recorded_at DESC LIMIT 1) latest_equity
+      FROM pilot_days d LEFT JOIN market_sessions c ON c.session_date=d.day ORDER BY d.day
+    `,[PILOT_START,PILOT_END,process.env.FACULTY_EMAIL?.trim().toLowerCase()??""]);
+    return rows;
   } catch {
     return null;
   }

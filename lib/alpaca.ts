@@ -11,7 +11,7 @@ export type Session = {date:string;open:string;close:string};
 export type Clock = {timestamp:string;is_open:boolean;next_open:string;next_close:string};
 export type Quote = {ap:number;bp:number;as:number;bs:number;t:string};
 export type MarketSnapshot = {latestQuote?:Quote; dailyBar?:{v:number;vw:number;t:string}; prevDailyBar?:{v:number;vw:number;t:string}};
-export type NewsArticle = {id:number;headline:string;summary:string;content:string;url:string;created_at:string;symbols:string[];source:string};
+export type NewsArticle = {id:number;headline:string;summary:string;content:string;url:string;created_at:string;updated_at?:string;symbols:string[];source:string};
 export type NewOrder = {symbol:string;qty:string;side:"buy"|"sell";type:"limit"|"market";time_in_force:"day";limit_price?:string;client_order_id:string};
 
 export function providerURL(host: string, path: string, query?: Record<string,string>) {
@@ -59,6 +59,10 @@ export class PaperBroker {
     });
   news = (start: string, token?: string) => this.request<{news:NewsArticle[]|null; next_page_token?:string}>(
     DATA_ORIGIN,"/v1beta1/news",{start,limit:"50",sort:"desc",include_content:"true",exclude_contentless:"true",...(token ? {page_token:token} : {})},
+  );
+  historicalNews = (start:string,end:string,token?:string) => this.request<{news:NewsArticle[]|null;next_page_token?:string}>(
+    DATA_ORIGIN,"/v1beta1/news",{start,end,limit:"50",sort:"desc",include_content:"true",exclude_contentless:"true",
+      ...(token?{page_token:token}:{})},
   );
   async fills(after: string) {
     const result: Fill[] = [];

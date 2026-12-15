@@ -118,3 +118,53 @@ export async function dailyReport(db:DB,broker:PaperBroker,now:Date,preview=fals
   const auth=await mailboxAccess(db);
   return {session:date,stage:await sendOnce(db,auth,{id,recipient,subject:`Anchorline pre-market report | ${date}`,plain,html})};
 }
+
+export async function finalPilotReport(db:DB,broker:PaperBroker,now:Date) {
+  if (sessionDate(now)<PILOT_END || !mailEnabled() || process.env.REPORT_DELIVERY_MODE!=="faculty" || !FACULTY) return null;
+  const session=(await db.query<Session>(`SELECT session_date::text AS date,open_local AS "open",close_local AS "close"
+    FROM market_sessions WHERE session_date=$1`,[PILOT_END])).rows[0] ?? (await broker.calendar(PILOT_END,PILOT_END))[0];
+  if (!session) return {stage:"awaiting final exchange session"};
+  const close=+sessionTime(session.date,session.close);
+  if (+now<close+10*60_000) return null;
+  const id=`final:${PILOT_END}:${FACULTY}`;
+  if ((await db.query("SELECT 1 FROM outgoing_mail WHERE id=$1 AND status='sent'",[id])).rowCount) return {stage:"sent"};
+
+  const ending=(await db.query<{equity:string;cash:string;unrealized:string;recorded_at:Date;matched:boolean|null;pending:number|null}>(`
+    SELECT equity,cash,unrealized,recorded_at,(compliance->>'matched')::boolean matched,(compliance->>'pending')::int pending
+    FROM snapshots WHERE recorded_at>=$1 ORDER BY recorded_at DESC LIMIT 1`,[new Date(close)])).rows[0];
+  const counts=(await db.query<{positions:string;entries:string;linked:string;closed:string;realized:string;late:string;cash:string;exposure:string;observedSessions:string;usd:string|null}>(`
+    SELECT (SELECT count(*) FROM broker_positions) positions,
+      (SELECT count(DISTINCT broker_order_id) FROM fills WHERE side='buy') entries,
+      (SELECT count(DISTINCT f.broker_order_id) FROM fills f JOIN broker_orders b ON b.id=f.broker_order_id JOIN order_intents i ON i.client_id=b.client_id
+        WHERE f.side='buy' AND i.signal_id IS NOT NULL) linked,
+      (SELECT count(*) FROM outcomes) closed,(SELECT COALESCE(sum(pnl),0) FROM outcomes) realized,
+      (SELECT count(*) FROM outcomes WHERE closed_at>deadline) late,
+      (SELECT count(*) FROM snapshots WHERE compliance->>'cashPositive'='false') cash,
+      (SELECT count(*) FROM snapshots WHERE exposure>10 AND ny_session BETWEEN $1 AND $2) exposure,
+      (SELECT count(DISTINCT ny_session) FROM snapshots WHERE ny_session BETWEEN $1 AND $2 AND compliance->>'paperEnabled'='true'
+        AND compliance->>'isOpen'='true') "observedSessions",
+      (SELECT sum(usd) FROM ai_usage WHERE (recorded_at AT TIME ZONE 'America/New_York')::date BETWEEN $1 AND $2) usd
+  `,[PILOT_START,PILOT_END])).rows[0];
+  const clear=ending?.matched===true && ending.pending===0 && counts.positions==="0";
+  if (!clear && +now<close+90*60_000) return {stage:"waiting for final broker reconciliation"};
+  const evidence=(await db.query<{symbol:string;url:string}>(`SELECT DISTINCT ON (i.symbol) i.symbol,s.detail->>'url' url
+    FROM order_intents i JOIN signals s ON s.id=i.signal_id JOIN broker_orders b ON b.client_id=i.client_id
+    JOIN fills f ON f.broker_order_id=b.id WHERE i.side='buy' ORDER BY i.symbol,i.created_at DESC LIMIT 12`)).rows;
+  const lines=[
+    `Anchorline Capital paper pilot • ${PILOT_START} to ${PILOT_END}`,
+    `Initial capital: ${currency(INITIAL_CAPITAL)}.`,
+    `Ending equity: ${currency(ending?.equity)}. Cash: ${currency(ending?.cash)}.`,
+    ending?`Observed return: ${((Number(ending.equity)/INITIAL_CAPITAL-1)*100).toFixed(2)}%. Broker observation: ${local(ending.recorded_at)} IST.`:
+      "A post-close broker snapshot was unavailable.",
+    `Completed round trips: ${counts.closed} of 20. Matched round-trip realized P&L: ${currency(counts.realized)}.`,
+    `Evidence-linked filled entries: ${counts.linked} of ${counts.entries}.`,
+    `Recorded holding deadline breaches on closed positions: ${counts.late}. Observed cash breaches: ${counts.cash}. Observed concentration breaches: ${counts.exposure}.`,
+    `US sessions with an armed regular-session observation: ${counts.observedSessions} of 5. December 14 was missed.`,
+    `Estimated Gemini costs: ${counts.usd===null?"Unavailable":"$"+Number(counts.usd).toFixed(4)}.`,
+    clear?"Post-close reconciliation confirmed zero positions and open orders.":
+      `Exit or reconciliation exception. Last recorded positions: ${counts.positions}. Working orders: ${ending?.pending??"unavailable"}. Consult the broker ledger for follow-up.`,
+    ...evidence.flatMap(item=>{const url=evidenceURL(item.url); return url?[`${item.symbol} evidence: ${url.href}`]:[];}),
+  ];
+  const auth=await mailboxAccess(db);
+  return {stage:await sendOnce(db,auth,{id,recipient:FACULTY,subject:`Anchorline final paper pilot report | ${PILOT_END}`,plain:lines.join("\n")})};
+}

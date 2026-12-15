@@ -232,6 +232,13 @@ async function Research({user}:{user:Identity}) {
   const data=await readResearch(user);
   return <>
     <PageHead title="Research & learning" subtitle="Publisher evidence, evaluated opportunities and observed source outcomes"/>
+    <Panel title="Ranked evidence candidates" side={<span className="subtle">Market and risk checks still apply</span>}>
+      <Table heads={["Symbol","Confidence","Catalyst","Source"]} rows={data.news
+        .filter(item=>item.analysis_status==="candidate" && Date.now()-+item.published_at<=30*3600_000 && item.confidence!==null)
+        .sort((a,b)=>Number(b.confidence)-Number(a.confidence)||+b.published_at-+a.published_at).slice(0,12)
+        .map(item=>[item.symbols.join(", "),`${item.confidence}%`,item.category??"Unclassified",<EvidenceLink url={item.url} label={item.source}/>])}
+        empty="No verified candidates are awaiting market and risk checks."/>
+    </Panel>
     <Panel title="News intelligence">
       <FilterTable heads={["Published","Symbol","News and source","Catalyst","Confidence","Status"]}
         label="market news" filterLabel="Catalyst" empty="The news connector has not recorded any articles."

@@ -3,8 +3,8 @@ import { hasMailboxCredentials, hasPaperCredentials, mailEnabled, PILOT_END, PIL
 import { lockedJob } from "./db";
 import { analyzeNews, ingestNews } from "./evidence";
 import { refreshExecutiveBrief } from "./executive-brief";
-import { pollInbox } from "./gmail";
-import { dailyReport } from "./report";
+import { pollInbox, reportTestRecipient } from "./gmail";
+import { dailyReport, finalPilotReport } from "./report";
 import { tradingTick } from "./trading";
 import type { SchedulerIdentity } from "./scheduler-auth";
 
@@ -30,11 +30,15 @@ export function heartbeat(sender:SchedulerIdentity) {
         Promise.resolve({stage:"waiting for Gmail configuration"})).catch(failure("inbox")),
       lockedJob("report",717014,async db=>{
         const delivery=mailEnabled();
-        if (!hasPaperCredentials() || (delivery && !hasMailboxCredentials())) return {stage:"waiting for provider configuration"};
-        const report=await dailyReport(db,new PaperBroker(),new Date(),!delivery);
-        if (!("session" in report) || !process.env.GEMINI_API_KEY || !process.env.GEMINI_MODEL) return report;
+        const deliveryRoute=delivery ? reportTestRecipient() ? "controlled" : "faculty" : "disabled";
+        if (!hasPaperCredentials() || (delivery && !hasMailboxCredentials())) return {stage:"waiting for provider configuration",deliveryRoute};
+        const broker=new PaperBroker();
+        const final=await finalPilotReport(db,broker,now);
+        if (final) return {stage:"final pilot report",final,deliveryRoute};
+        const report=await dailyReport(db,broker,new Date(),!delivery);
+        if (!("session" in report) || !process.env.GEMINI_API_KEY || !process.env.GEMINI_MODEL) return {...report,deliveryRoute};
         const brief=await refreshExecutiveBrief(db,now).catch(error=>({stage:"unavailable",reason:safeError(error)}));
-        return {...report,brief};
+        return {...report,brief,deliveryRoute};
       }).catch(failure("report")),
       lockedJob("news",717013,async db=>{
         if (!newsHours(now)) return {stage:"outside news hours"};

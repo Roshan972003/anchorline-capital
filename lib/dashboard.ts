@@ -195,7 +195,7 @@ export async function readOperations(user:Identity) {
       FROM job_runs ORDER BY name,started_at DESC`),
     dailyModelCosts(),
     db.query<{id:string;status:string;subject:string;updated_at:Date;report_body:string|null}>(`
-      SELECT id,status,subject,updated_at,CASE WHEN id LIKE 'daily:%' THEN plain END report_body
+      SELECT id,status,subject,updated_at,CASE WHEN id LIKE 'daily:%' OR id LIKE 'final:%' THEN plain END report_body
       FROM outgoing_mail ORDER BY updated_at DESC LIMIT 30`),
     user.role==="investment" ? db.query<{id:string;subject:string;status:string;received_at:Date;reason:string;verified:boolean;version:string|null}>(`
       SELECT m.id,m.subject,m.status,m.received_at,m.reason,(m.fingerprint IS NOT NULL OR m.status='duplicate') verified,p.id version

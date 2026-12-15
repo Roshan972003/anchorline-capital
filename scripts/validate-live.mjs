@@ -2,8 +2,9 @@ import { Client } from "@upstash/qstash";
 import pg from "pg";
 
 const operation=process.argv[2];
-if (!["market","sec","mail","quotes","evidence","report-preview","executive"].includes(operation)) throw new Error("Specify market, sec, mail, quotes, evidence, report-preview or executive");
-if (process.env.PAPER_EXECUTION_ENABLED!=="false" || process.env.EMAIL_DELIVERY_ENABLED!=="false") {
+if (!["market","sec","mail","quotes","evidence","report-preview","executive","retrospective"].includes(operation)) throw new Error("Specify market, sec, mail, quotes, evidence, report-preview, executive or retrospective");
+if (!["quotes","retrospective"].includes(operation) &&
+    (process.env.PAPER_EXECUTION_ENABLED!=="false" || process.env.EMAIL_DELIVERY_ENABLED!=="false")) {
   throw new Error("Disable paper execution and ordinary email delivery during validation");
 }
 const target=new URL("/api/cron/validate",process.env.APP_URL);

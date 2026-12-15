@@ -5,7 +5,7 @@ import { PaperBroker, type Fill, type Order, type Position } from "../lib/alpaca
 import { database, lockedJob } from "../lib/db";
 import { tradingTick } from "../lib/trading";
 import { pollInbox, sendOnce, seal } from "../lib/gmail";
-import { dailyReport } from "../lib/report";
+import { dailyReport, finalPilotReport } from "../lib/report";
 import { heartbeat } from "../lib/schedule";
 import { refreshExecutiveBrief } from "../lib/executive-brief";
 import { publicAssessment } from "../lib/assessment";
@@ -368,4 +368,42 @@ test("a replayed managed delivery is recorded once and does not rerun job lanes"
   assert.equal(rows[0].count,1);
   const lanes=await db.query("SELECT count(*)::int AS count FROM job_runs WHERE name IN ('inbox','news','report','trading')");
   assert.equal(lanes.rows[0].count,4);
+});
+
+test("final pilot report waits for post-close reconciliation and sends only once",async t=>{
+  process.env.EMAIL_DELIVERY_ENABLED="true";
+  process.env.REPORT_DELIVERY_MODE="faculty";
+  process.env.OPERATIONAL_GMAIL_ADDRESS="dedicated@example.com";
+  process.env.TOKEN_ENCRYPTION_KEY=Buffer.alloc(32,4).toString("base64");
+  process.env.GOOGLE_GMAIL_CLIENT_ID="mocked-client";
+  process.env.GOOGLE_GMAIL_CLIENT_SECRET="mocked-secret";
+  t.after(()=>{
+    process.env.EMAIL_DELIVERY_ENABLED="false";
+    delete process.env.REPORT_DELIVERY_MODE;
+  });
+  await db.query("INSERT INTO market_sessions(session_date,open_local,close_local) VALUES ('2026-12-18','09:30','16:00') ON CONFLICT DO NOTHING");
+  let sent=0;
+  t.mock.method(globalThis,"fetch",async (input:URL|string)=>{
+    const url=new URL(input);
+    if (url.hostname==="oauth2.googleapis.com") return Response.json({access_token:"fixture",expires_in:3600});
+    if (url.hostname==="gmail.googleapis.com" && url.pathname.endsWith("/messages/send")) {
+      sent++;
+      return Response.json({id:"gmail-final-fixture"});
+    }
+    assert.fail("Unexpected outbound request");
+  });
+  const run=(at:string)=>finalPilotReport(db,new PaperBroker("fixture","fixture"),new Date(at));
+  assert.equal(await run("2026-12-18T21:05:00Z"),null);
+  assert.equal((await run("2026-12-18T21:10:00Z"))?.stage,"waiting for final broker reconciliation");
+  assert.equal(sent,0);
+  await db.query(`INSERT INTO snapshots(recorded_at,ny_session,equity,cash,unrealized,exposure,broker_id,compliance)
+    VALUES ('2026-12-18T21:06:00Z','2026-12-18',99950,99950,0,0,'fixture',
+    '{"matched":true,"pending":0,"cashPositive":true,"paperEnabled":true,"isOpen":false}')`);
+  assert.equal((await run("2026-12-18T21:12:00Z"))?.stage,"sent");
+  assert.equal((await run("2026-12-18T21:17:00Z"))?.stage,"sent");
+  assert.equal(sent,1);
+  const {rows:[report]}=await db.query("SELECT recipient,plain FROM outgoing_mail WHERE gmail_id='gmail-final-fixture'");
+  assert.equal(report.recipient,"faculty@example.test");
+  assert.match(report.plain,/Completed round trips: 1 of 20/);
+  assert.match(report.plain,/December 14 was missed/);
 });

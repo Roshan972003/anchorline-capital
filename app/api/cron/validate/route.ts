@@ -5,6 +5,7 @@ import { analyzeNews, ingestNews, validateSecIngestion, verifyGeminiGeneration }
 import { sendControlledReportTest } from "@/lib/gmail";
 import { dailyReport } from "@/lib/report";
 import { sessionTime } from "@/lib/risk";
+import { collectPilotRetrospective } from "@/lib/pilot-retrospective";
 import { refreshExecutiveBrief } from "@/lib/executive-brief";
 import { schedulerIdentity } from "@/lib/scheduler-auth";
 
@@ -25,8 +26,8 @@ export async function POST(request:Request) {
   const sender=await schedulerIdentity(request,undefined,"/api/cron/validate");
   if (sender?.source!=="qstash") return new Response(null,{status:403});
   const operation=await command.text();
-  if (operation!=="market" && operation!=="mail" && operation!=="sec" && operation!=="quotes" && operation!=="evidence" && operation!=="report-preview" && operation!=="executive") return new Response(null,{status:400});
-  if (entryEnabled() || mailEnabled()) return new Response(null,{status:409});
+  if (operation!=="market" && operation!=="mail" && operation!=="sec" && operation!=="quotes" && operation!=="evidence" && operation!=="report-preview" && operation!=="executive" && operation!=="retrospective") return new Response(null,{status:400});
+  if ((entryEnabled() || mailEnabled()) && operation!=="retrospective" && operation!=="quotes") return new Response(null,{status:409});
   try {
     const result=await lockedJob("validation-"+operation,717020,async db=>{
       const now=new Date();
@@ -34,6 +35,7 @@ export async function POST(request:Request) {
       if (operation==="sec") return {sec:await validateSecIngestion(db,now)};
       if (operation==="executive") return {executive:await refreshExecutiveBrief(db,now)};
       const broker=new PaperBroker();
+      if (operation==="retrospective") return {retrospective:await collectPilotRetrospective(db,broker)};
       const date=sessionDate(now);
       if (operation==="report-preview") {
         const [session]=await broker.calendar(date,date);

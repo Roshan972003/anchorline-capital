@@ -13,6 +13,7 @@ import { companyMatches, evidenceURL, preliminary, supportsEntry, usageCost, ver
 import { gmailMetadata, inspectMail, messageMime, policyFromMail, pollInbox, refreshAccess, seal, sendControlledReportTest, unseal } from "../lib/gmail";
 import { aggregateFills, brokerClientId, canAttemptExit, learningScore } from "../lib/trading";
 import { MAY_OPERATE, ownFamily } from "../lib/auth";
+import { observedBy } from "../lib/pilot-retrospective";
 import { reportWindow } from "../lib/report";
 
 const now=new Date("2026-12-15T15:01:00Z");
@@ -312,4 +313,13 @@ test("an unlinked Gmail mailbox is a normal wait state without remote requests",
   t.mock.method(globalThis,"fetch",async()=>assert.fail("Provider request without mailbox authorization"));
   const db={query:async()=>({rows:[]})};
   assert.deepEqual(await pollInbox(db as never,now),{stage:"waiting for Gmail authorization"});
+});
+
+test("retrospective news excludes future revisions, unknown timestamp and later publications",()=>{
+  const open=Date.parse("2026-12-14T05:00:00Z");
+  const cutoff=Date.parse("2026-12-14T14:45:00Z");
+  assert.equal(observedBy("2026-12-14T13:00:00Z","2026-12-14T14:00:00Z",open,cutoff),true);
+  assert.equal(observedBy("2026-12-14T13:00:00Z","2026-12-15T04:00:00Z",open,cutoff),false);
+  assert.equal(observedBy("2026-12-14T13:00:00Z",undefined,open,cutoff),false);
+  assert.equal(observedBy("2026-12-14T18:00:00Z","2026-12-14T18:00:00Z",open,cutoff),false);
 });
