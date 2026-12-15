@@ -2,6 +2,7 @@ import { ArrowUpRight } from "lucide-react";
 import { publicIntelligence } from "@/lib/intelligence";
 import { evidenceURL } from "@/lib/evidence";
 import { IST } from "@/lib/config";
+import { FilterTable } from "@/app/console/filter-table";
 import { AssessmentShell } from "../shell";
 
 export const dynamic="force-dynamic";
@@ -15,12 +16,14 @@ export default async function Intelligence() {
       <h1>Signal intelligence</h1><p>Every decision with its source, what the system has learned about each publisher, and how it is being run. Persisted records only.</p></div></header>
     {!data?<p className="empty" role="status">Intelligence records are temporarily unavailable.</p>:<>
     <section className="panel"><header className="panel-head"><h2>Recent decisions and source evidence</h2><span className="subtle">Latest 25</span></header>
-      {data.decisions.length?<div className="table-scroll"><table><thead><tr><th>Symbol</th><th>Outcome</th><th>Reason</th><th>Source evidence</th><th>Decided (IST)</th></tr></thead>
-        <tbody>{data.decisions.map((d,i)=>{const src=d.url?evidenceURL(d.url):null;return <tr key={i}>
-          <td><b>{d.symbol??"—"}</b></td><td><span className={`tag ${d.accepted?"positive":""}`}>{d.accepted?"Entry":"Abstained"}</span></td>
-          <td>{d.reason}{d.confidence!=null&&<small className="muted"> · {d.confidence}% model confidence</small>}</td>
-          <td>{src?<a className="subtle-link" href={src.href} rel="noreferrer" target="_blank">{d.headline??"Publisher article"} <ArrowUpRight size={13}/></a>:"—"}</td>
-          <td>{time.format(d.decided_at)}</td></tr>;})}</tbody></table></div>:<p className="empty">No decisions are recorded yet.</p>}
+      <FilterTable label="decisions" filterLabel="Outcome" empty="No decisions are recorded yet."
+        heads={["Symbol","Outcome","Reason","Source evidence","Decided (IST)"]}
+        records={data.decisions.map((d,i)=>{const src=d.url?evidenceURL(d.url):null;const outcome=d.accepted?"Entry":"Abstained";return {
+          id:String(i),group:outcome,search:`${d.symbol??""} ${d.reason} ${d.headline??""}`,sort:[d.symbol,outcome,d.reason,d.headline,+d.decided_at],
+          cells:[<b key="s">{d.symbol??"—"}</b>,<span key="o" className={`tag ${d.accepted?"positive":""}`}>{outcome}</span>,
+            <span key="r">{d.reason}{d.confidence!=null&&<small className="muted"> · {d.confidence}% model confidence</small>}</span>,
+            src?<a key="u" className="subtle-link" href={src.href} rel="noreferrer" target="_blank">{d.headline??"Publisher article"} <ArrowUpRight size={13}/></a>:"—",
+            time.format(d.decided_at)]};})}/>
     </section>
     <div className="split equal">
       <section className="panel"><header className="panel-head"><h2>Source credibility learning</h2><span className="subtle">Updated only from closed trades</span></header>

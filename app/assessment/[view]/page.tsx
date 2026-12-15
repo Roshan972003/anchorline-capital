@@ -7,6 +7,7 @@ import { publicAssessment, type PublicAssessment } from "@/lib/assessment";
 import { IST } from "@/lib/config";
 import { evidenceURL } from "@/lib/evidence";
 import { briefKey, briefParagraphs } from "@/lib/portfolio-brief";
+import { FilterTable } from "@/app/console/filter-table";
 import { AssessmentShell } from "../shell";
 
 export const dynamic="force-dynamic";
@@ -69,14 +70,16 @@ function Evidence({report}:{report:PublicAssessment}) {
 
 function Fills({report,detailed}:{report:PublicAssessment;detailed:boolean}) {
   return <section className="panel"><header className="panel-head"><h2>{detailed?"Paper fills and rationale":"Recent paper fills"}</h2></header>
-    {report.fills.length ? <div className="table-scroll"><table><thead><tr><th>Symbol</th><th>Side</th><th>Shares</th><th>Price</th><th>Filled at</th>
-      {detailed&&<th>Reason and evidence</th>}</tr></thead>
-      <tbody>{report.fills.map((fill,index)=>{
+    <FilterTable label="paper fills" filterLabel="Side" empty="No linked broker fills are recorded."
+      heads={["Symbol","Side","Shares","Price","Filled at",...(detailed?["Reason and evidence"]:[])]}
+      records={report.fills.map((fill,index)=>{
         const source=fill.url?evidenceURL(fill.url):null;
-        return <tr key={index}><td><b>{fill.symbol}</b></td><td>{fill.side}</td><td>{fill.qty}</td><td>{value(fill.price)}</td>
-          <td>{time.format(fill.filled_at)} IST</td>{detailed&&<td><div className="stack"><span>{fill.reason}</span>
-            {source&&<a className="subtle-link" href={source.href} rel="noreferrer" target="_blank">{fill.headline??"Source evidence"} <ArrowUpRight size={13}/></a>}</div></td>}</tr>;
-      })}</tbody></table></div>:<p className="empty">No linked broker fills are recorded.</p>}
+        return {id:String(index),group:fill.side,search:`${fill.symbol} ${fill.reason??""} ${fill.headline??""}`,
+          sort:[fill.symbol,fill.side,Number(fill.qty),Number(fill.price),+fill.filled_at,fill.reason,],
+          cells:[<b key="s">{fill.symbol}</b>,fill.side,fill.qty,value(fill.price),`${time.format(fill.filled_at)} IST`,
+            ...(detailed?[<div key="r" className="stack"><span>{fill.reason}</span>
+              {source&&<a className="subtle-link" href={source.href} rel="noreferrer" target="_blank">{fill.headline??"Source evidence"} <ArrowUpRight size={13}/></a>}</div>]:[])]};
+      })}/>
   </section>;
 }
 
