@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowUpRight, BriefcaseBusiness, ChartNoAxesCombined, ClipboardCheck, House } from "lucide-react";
+import { ArrowUpRight, BriefcaseBusiness, ChartNoAxesCombined, ClipboardCheck, House, Radar } from "lucide-react";
 import { AnchorMark } from "@/app/anchor-mark";
 import { Workspace } from "@/app/workspace-tools";
 
@@ -7,6 +7,8 @@ const links=[
   {id:"investment",label:"Investment Head",icon:ChartNoAxesCombined},
   {id:"owner",label:"Owner",icon:BriefcaseBusiness},
   {id:"family",label:"Family Representative",icon:House},
+  {id:"intelligence",label:"Signal intelligence",icon:Radar},
+  {id:"intelligence",label:"Signal intelligence",icon:Radar},
   {id:"scorecard",label:"Pilot scorecard",icon:ClipboardCheck},
 ] as const;
 
