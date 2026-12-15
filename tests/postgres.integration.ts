@@ -8,6 +8,7 @@ import { pollInbox, sendOnce, seal } from "../lib/gmail";
 import { dailyReport, finalPilotReport } from "../lib/report";
 import { heartbeat } from "../lib/schedule";
 import { refreshExecutiveBrief } from "../lib/executive-brief";
+import { pilotTimeline } from "../lib/pilot-assessment";
 import { publicAssessment } from "../lib/assessment";
 import { parsePolicyForm, saveDashboardPolicy } from "../lib/dashboard-policy";
 import { readFamily, readOperations, readOwner, overview } from "../lib/dashboard";
@@ -301,6 +302,10 @@ test("the public assessment projects broker facts and excludes private users, al
   assert.deepEqual(owner.costs,[]);
   assert.deepEqual(family.costs,[]);
   assert.equal(owner.contributions[0].symbol,"TEST");
+  const timeline=await pilotTimeline();
+  assert.equal(timeline?.length,5);
+  assert.equal(timeline?.[0].date,"2026-12-14");
+  assert.equal(timeline?.find(day=>day.date==="2026-12-15")?.fills,"2");
   assert.ok(Math.abs(family.initial-100000/14)<1e-8);
   assert.equal(family.fills.length,0);
   assert.equal(family.snapshot?.cash,null);
