@@ -412,3 +412,19 @@ test("final pilot report waits for post-close reconciliation and sends only once
   assert.match(report.plain,/Completed round trips: 1 of 20/);
   assert.match(report.plain,/December 14 was missed/);
 });
+
+test("a post-deadline exit stays in realized P&L and breaches but is not a completed trade",async()=>{
+  const before=(await overview({email:"insight@example.com",role:"investment",family_id:null})).totals;
+  await db.query(`INSERT INTO order_intents(client_id,symbol,side,request,reason,deadline) VALUES ('late-fixture','LATE','buy','{}','fixture',now())`);
+  await db.query(`INSERT INTO outcomes(trade_id,symbol,bought_at,closed_at,deadline,pnl,basis,source,outcome)
+    VALUES ('late-fixture','LATE',now()-interval '4 days',now(),now()-interval '1 day',-25,1000,'fixture.test','{}')`);
+  const after=(await overview({email:"insight@example.com",role:"investment",family_id:null})).totals;
+  assert.equal(Number(after.completed),Number(before.completed));
+  assert.equal(Number(after.breaches),Number(before.breaches)+1);
+  const publicTotals=(await publicAssessment("investment")).totals;
+  assert.equal(Number(publicTotals?.realized),-50-25);
+  assert.equal(Number(publicTotals?.breaches),Number(before.breaches)+1);
+  assert.equal(Number(publicTotals?.completed),Number(before.completed));
+  await db.query("DELETE FROM outcomes WHERE trade_id='late-fixture'");
+  await db.query("DELETE FROM order_intents WHERE client_id='late-fixture'");
+});

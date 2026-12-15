@@ -5,8 +5,8 @@ AI with Mihirr Sose, Term 2 end-term build: the news-driven paper-trading pilot.
 ## Links
 - Production dashboard: https://anchorline-capital-iota.vercel.app/assessment
 - GitHub: https://github.com/Roshan972003/anchorline-capital
-- Operational mailbox (sends reports, receives policy changes): shaik_roshan@pg27.mesaschool.co
-- Faculty report recipient: squad_1@pg27.mesaschool.co
+- Operational mailbox (sends reports, receives policy changes): the team's school-issued Gmail account, configured privately and given to faculty through the submission form.
+- Faculty report recipient: the faculty squad address stated in the assignment brief, configured privately as `FACULTY_EMAIL`.
 
 No credentials are in this repository. The Alpaca Paper key pair is supplied through the faculty form, not here.
 

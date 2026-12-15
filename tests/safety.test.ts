@@ -87,6 +87,9 @@ test("market sessions honor DST, early closes, non-trading dates and the final p
   assert.equal(sessionDate(new Date("2026-12-16T01:10:00Z")),"2026-12-15");
   assert.deepEqual(tradingWindow({is_open:true,timestamp:now.toISOString(),next_close:"",next_open:""},day,now),{exit:true,entry:true});
   assert.deepEqual(tradingWindow({is_open:true,timestamp:"2026-12-15T14:40:00Z",next_close:"",next_open:""},day,now),{exit:false,entry:false});
+  const afterPilot={...day,date:"2026-12-21"};
+  const late=new Date("2026-12-21T15:00:00Z");
+  assert.deepEqual(tradingWindow({is_open:true,timestamp:late.toISOString(),next_close:"",next_open:""},afterPilot,late),{exit:true,entry:false});
   assert.ok(reportWindow(day,new Date("2026-12-15T14:00:00Z")));
   assert.ok(!reportWindow(day,new Date("2026-12-15T14:29:00Z")));
 });

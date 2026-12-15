@@ -60,3 +60,7 @@ SEC filing checks per news run rose from two to four issuers. Alpaca News alread
 ### Post-pilot recovery and submission (December 15)
 
 Exit-only recovery already runs on any later session because the trading lane has no pilot-end gate and entries are disabled by the trading window. Added a `risk.post_pilot_recovery` audit entry for any exit placed after December 18. Completed-trade counts in the public, executive, report and console views now include only round trips closed within their holding deadline; late exits stay in realized P&L and the breach count. SUBMISSION.md added. 21 unit and 10 isolated PostgreSQL tests pass.
+
+### Privacy and verification (December 15)
+
+Mailbox and faculty addresses were removed from SUBMISSION.md. Historical exposure: commit `aaa8980` (public) briefly contained both addresses in SUBMISSION.md; history was not rewritten. No other tracked file contained them. Production configuration was not changed. New tests: post-pilot session allows exit but not entry (unit), and a late-deadline outcome is excluded from completed counts but included in breaches and realized P&L (isolated PostgreSQL). The `risk.post_pilot_recovery` audit write is not covered by an automated test because it needs a post-pilot broker fixture. 21 unit and 11 PostgreSQL tests pass.
