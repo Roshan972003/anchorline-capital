@@ -1,0 +1,27 @@
+name: Paper pilot heartbeat
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '2-57/5 * * * *'
+permissions: {}
+concurrency:
+  group: paper-pilot-heartbeat
+  cancel-in-progress: false
+jobs:
+  scheduled-tick:
+    if: ${{ github.event_name == 'workflow_dispatch' || vars.ANCHORLINE_SCHEDULER_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Invoke production heartbeat
+        env:
+          JOB_URL: ${{ secrets.ANCHORLINE_JOB_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CRON_SECRET"
+          [[ "$JOB_URL" == https://*/api/cron ]]
+          curl --fail --silent --show-error --max-time 135 \
+            --request POST --header "Authorization: Bearer $CRON_SECRET" \
+            --output /dev/null --write-out "Scheduler HTTP %{http_code}\n" "$JOB_URL"

@@ -1,0 +1,290 @@
+import assert from "node:assert/strict";
+import { readFile, readdir } from "node:fs/promises";
+import { after, before, test } from "node:test";
+import { PaperBroker, type Fill, type Order, type Position } from "../lib/alpaca";
+import { database, lockedJob } from "../lib/db";
+import { tradingTick } from "../lib/trading";
+import { pollInbox, sendOnce, seal } from "../lib/gmail";
+import { dailyReport } from "../lib/report";
+import { heartbeat } from "../lib/schedule";
+import { publicAssessment } from "../lib/assessment";
+import { parsePolicyForm, saveDashboardPolicy } from "../lib/dashboard-policy";
+import { readFamily, readOperations, readOwner, overview } from "../lib/dashboard";
+import type { Signal } from "../lib/evidence";
+
+const url=new URL(process.env.TEST_DATABASE_URL??"postgresql://127.0.0.1:1/anchorline_test");
+if (!process.env.TEST_DATABASE_URL || !["127.0.0.1","localhost","[::1]"].includes(url.hostname) ||
+  url.pathname!=="/anchorline_test") throw new Error("Use a new loopback-only PostgreSQL database named anchorline_test.");
+process.env.DATABASE_URL=url.toString();
+const db=database();
+const time=new Date("2026-12-15T15:00:00Z");
+const session={date:"2026-12-15",open:"09:30",close:"16:00"};
+const nowISO=()=>new Date().toISOString();
+const evidence:Signal={symbol:"TEST",company:"Northstar",excerpt:"Northstar wins major battery contract",
+  summary:"Northstar wins major battery contract",category:"contract",direction:"up",confidence:95,horizon:1,
+  risks:["Contract terms unavailable"],source:"benzinga.com",url:"https://www.benzinga.com/story",
+  timestamp:new Date(+time-60_000).toISOString(),credibility:.76,utility:.5,rationale:"The published battery contract is material."};
+
+before(async()=>{
+  const existing=await db.query("SELECT to_regclass('public.snapshots') AS present");
+  assert.equal(existing.rows[0].present,null,"This integration suite requires an empty test database.");
+  for (const name of (await readdir("db")).filter(file=>file.endsWith(".sql")).sort()) {
+    await db.query(await readFile("db/"+name,"utf8"));
+  }
+});
+after(async()=>{await db.end();});
+
+test("two PostgreSQL sessions cannot run the same advisory-locked job together",async()=>{
+  let enter!:()=>void;
+  let release!:()=>void;
+  const ready=new Promise<void>(resolve=>{enter=resolve;});
+  const deblock=new Promise<void>(resolve=>{release=resolve;});
+  const first=lockedJob("test-lock",99000,async()=>{enter();await deblock;return {count:1};});
+  await ready;
+  try {
+    const second=await lockedJob("test-lock",99000,async()=>assert.fail("Concurrent job executed"));
+    assert.equal(second.status,"busy");
+  } finally {
+    release();
+  }
+  assert.equal((await first).status,"ok");
+  const res=await db.query("SELECT status,count(*)::int count FROM job_runs WHERE name='test-lock' GROUP BY status");
+  assert.deepEqual(res.rows,[{status:"ok",count:1}]);
+});
+
+test("paper lifecycle reconciles lost responses, partial fills, one exit and realized loss",async t=>{
+  t.mock.timers.enable({apis:["Date"],now:time});
+  process.env.PAPER_EXECUTION_ENABLED="true";
+  let cash=100000;
+  let holdings:Position[]=[];
+  let fills:Fill[]=[];
+  const orders:Order[]=[];
+  const sent:string[]=[];
+  t.mock.method(globalThis,"fetch",async (target:URL,init?:RequestInit)=>{
+    const url=new URL(target);
+    const path=url.pathname;
+    if (path==="/v2/account") return Response.json({id:"paper-fixture",cash:String(cash),equity:String(cash+holdings.reduce((n,pos)=>n+Number(pos.market_value),0)),
+      buying_power:String(cash),status:"ACTIVE",currency:"USD",trading_blocked:false,account_blocked:false});
+    if (path==="/v2/positions") return Response.json(holdings);
+    if (path==="/v2/account/activities/FILL") return Response.json(fills);
+    if (path==="/v2/calendar") return Response.json([session,{...session,date:"2026-12-16"},{...session,date:"2026-12-17"}]);
+    if (path==="/v2/clock") return Response.json({timestamp:nowISO(),is_open:true,next_open:"",next_close:""});
+    if (path==="/v2/stocks/snapshots") return Response.json({TEST:{latestQuote:{ap:100,bp:99.9,as:10,bs:10,t:nowISO()},
+      prevDailyBar:{v:100000,vw:99,t:"2026-12-14T05:00:00Z"}}});
+    if (path==="/v2/assets/TEST") return Response.json({name:"Northstar Corporation Common Stock",class:"us_equity",tradable:true,status:"active",exchange:"NASDAQ"});
+    if (path==="/v2/orders:by_client_order_id") {
+      const found=orders.find(item=>item.client_order_id===url.searchParams.get("client_order_id"));
+      return found ? Response.json(found) : new Response(null,{status:404});
+    }
+    if (path==="/v2/orders" && init?.method==="POST") {
+      const order=JSON.parse(String(init.body));
+      const created:Order={...order,id:"order-"+orders.length,updated_at:nowISO(),created_at:nowISO(),filled_qty:"0",status:"new",
+        limit_price:order.limit_price??null};
+      orders.push(created);
+      sent.push(order.side);
+      if (order.side==="buy") throw new TypeError("Mock response loss after acceptance");
+      return Response.json(created);
+    }
+    if (path==="/v2/orders") return Response.json(url.searchParams.get("status")==="open" ?
+      orders.filter(row=>!["filled","canceled"].includes(row.status)):orders);
+    if (path.startsWith("/v2/orders/") && init?.method==="DELETE") return new Response(null,{status:204});
+    throw new Error("Unexpected broker fixture route");
+  });
+
+  const broker=new PaperBroker("local-mock","local-mock");
+  const tick=()=>lockedJob("trading-test",99001,connection=>tradingTick(connection,broker,new Date()));
+  assert.equal((await tick()).status,"ok");
+  await db.query(`INSERT INTO news(id,content_hash,source,headline,body,url,published_at,symbols,analysis_status)
+    VALUES ('fixture','fixture-hash',$1,$2,$3,$4,$5,ARRAY['TEST'],'candidate')`,
+  [evidence.source,evidence.summary,evidence.excerpt,evidence.url,evidence.timestamp]);
+  await db.query("INSERT INTO signals(id,news_id,content_hash,symbol,detail) VALUES ('s1','fixture','fixture-hash','TEST',$1)",[JSON.stringify(evidence)]);
+  t.mock.timers.setTime(+time+5*60_000);
+  const entry=await tick();
+  assert.equal(entry.status,"ok",JSON.stringify(entry));
+  assert.deepEqual(sent,["buy"]);
+  assert.equal((await db.query("SELECT state FROM order_intents WHERE side='buy'")).rows[0].state,"new");
+
+  t.mock.timers.setTime(+time+10*60_000);
+  orders[0]={...orders[0],status:"partially_filled",filled_qty:"10",updated_at:nowISO()};
+  fills=[{id:"fill-buy",order_id:orders[0].id,symbol:"TEST",side:"buy",qty:"10",price:"100",transaction_time:nowISO()}];
+  holdings=[{symbol:"TEST",qty:"10",market_value:"1000",avg_entry_price:"100",unrealized_pl:"0",
+    current_price:"100",side:"long",asset_class:"us_equity"}];
+  cash=99000;
+  assert.equal((await tick()).status,"ok");
+  assert.deepEqual(sent,["buy"]);
+  assert.equal((await db.query("SELECT qty::text FROM broker_positions WHERE symbol='TEST'")).rows[0].qty,"10");
+
+  t.mock.timers.setTime(+time+15*60_000);
+  orders[0]={...orders[0],status:"canceled",updated_at:nowISO()};
+  holdings=[{...holdings[0],market_value:"950",unrealized_pl:"-50",current_price:"95"}];
+  assert.equal((await tick()).status,"ok");
+  assert.deepEqual(sent,["buy","sell"]);
+  assert.equal(orders[1].qty,"10");
+
+  t.mock.timers.setTime(+time+20*60_000);
+  orders[1]={...orders[1],status:"filled",filled_qty:"10",updated_at:nowISO()};
+  fills.push({id:"fill-sell",order_id:orders[1].id,symbol:"TEST",side:"sell",qty:"10",price:"95",transaction_time:nowISO()});
+  holdings=[];
+  cash=99950;
+  assert.equal((await tick()).status,"ok");
+  assert.equal((await tick()).status,"ok");
+  assert.deepEqual(sent,["buy","sell"]);
+  const result=(await db.query("SELECT pnl::float AS pnl,(outcome->>'deadlineMet')::boolean compliant FROM outcomes")).rows;
+  assert.deepEqual(result,[{pnl:-50,compliant:true}]);
+  assert.deepEqual((await db.query("SELECT samples,accurate,aligned FROM source_learning")).rows,[{samples:1,accurate:true,aligned:false}]);
+  const score=(await overview({email:"insight@example.com",role:"investment",family_id:null})).totals;
+  assert.equal(Number(score.realized),-50);
+  assert.equal(Number(score.completed),1);
+  assert.equal(Number(score.linked),1);
+  process.env.PAPER_EXECUTION_ENABLED="false";
+});
+
+test("Gmail reservations make duplicate daily delivery idempotent in PostgreSQL",async t=>{
+  process.env.EMAIL_DELIVERY_ENABLED="true";
+  process.env.REPORT_TEST_RECIPIENT="controlled@example.com";
+  let attempts=0;
+  t.mock.method(globalThis,"fetch",async (url:string)=>{
+    if (url.startsWith("https://gmail.googleapis.com/gmail/v1/users/me/messages?")) return Response.json({messages:[]});
+    assert.equal(url,"https://gmail.googleapis.com/gmail/v1/users/me/messages/send");
+    attempts++;
+    return Response.json({id:"gmail-mocked"});
+  });
+  const auth={mailbox:"dedicated@example.com",access:"mocked"};
+  const mail={id:"daily:2026-12-15:fixture",recipient:"controlled@example.com",subject:"Fixture report",plain:"Mocked evidence only"};
+  const results=await Promise.all([sendOnce(db,auth,mail),sendOnce(db,auth,mail)]);
+  assert.ok(results.includes("sent"));
+  assert.equal(await sendOnce(db,auth,mail),"sent");
+  assert.equal(attempts,1);
+  const stored=(await db.query("SELECT status,gmail_id FROM outgoing_mail WHERE id=$1",[mail.id])).rows[0];
+  assert.deepEqual(stored,{status:"sent",gmail_id:"gmail-mocked"});
+  process.env.EMAIL_DELIVERY_ENABLED="false";
+});
+
+test("database family queries load their scoped allocation and block both other operational roles",async()=>{
+  await db.query("INSERT INTO family_allocations VALUES ('small','Small Family',.015,false)");
+  const family={email:"family@example.com",role:"family" as const,family_id:"small"};
+  const allocated=await readFamily(family);
+  assert.equal(allocated?.name,"Small Family");
+  assert.equal(allocated?.starting,1500);
+  assert.equal(allocated?.assumed,false);
+  await assert.rejects(()=>readOwner(family));
+  await assert.rejects(()=>overview(family));
+  const owner={email:"owner@example.com",role:"owner" as const,family_id:null};
+  assert.equal((await readOwner(owner)).completed,1);
+  await assert.rejects(()=>readFamily(owner));
+});
+
+test("inbox replays create one effective policy version",async t=>{
+  const mailbox="dedicated@example.com";
+  process.env.OPERATIONAL_GMAIL_ADDRESS=mailbox;
+  process.env.TOKEN_ENCRYPTION_KEY=Buffer.alloc(32,4).toString("base64");
+  process.env.GOOGLE_GMAIL_CLIENT_ID="mocked-client";
+  process.env.GOOGLE_GMAIL_CLIENT_SECRET="mocked-secret";
+  await db.query("INSERT INTO oauth_tokens(mailbox,ciphertext) VALUES ($1,$2)",[mailbox,seal({refresh:"mocked"},mailbox)]);
+  t.mock.method(globalThis,"fetch",async (target:string)=>{
+    const url=new URL(target);
+    if (url.hostname==="oauth2.googleapis.com") return Response.json({access_token:"mocked",expires_in:3600});
+    if (url.pathname.endsWith("/messages")) {
+      const filter=url.searchParams.get("q")||"";
+      assert.match(filter,/from:faculty@example\.test to:dedicated@example\.com/);
+      assert.match(filter,/subject:anchorline subject:pilot/);
+      return Response.json({messages:[{id:"mail1"},{id:"mail2"}]});
+    }
+    return Response.json({id:"mail",raw:"",internalDate:String(+time)});
+  });
+  const verified=async()=>({ok:true as const,subject:"Policy update",content:"cash reserve = 35%",
+    fingerprint:"signed-policy",messageId:"<mocked-policy@example.test>"});
+  const job=()=>lockedJob("inbox-test",99002,connection=>pollInbox(connection,time,verified));
+  assert.equal((await job()).status,"ok");
+  assert.equal((await job()).status,"ok");
+  const result=(await db.query("SELECT status FROM incoming_mail ORDER BY id")).rows;
+  assert.deepEqual(result,[{status:"applied"},{status:"duplicate"}]);
+  assert.equal((await db.query("SELECT count(*)::int AS n FROM policy_versions WHERE origin LIKE 'gmail:%'")).rows[0].n,1);
+  const newest=(await db.query("SELECT settings FROM policy_versions ORDER BY id DESC LIMIT 1")).rows[0];
+  assert.equal(newest.settings.reservePct,35);
+});
+
+test("daily report uses the broker calendar, measured fills and the controlled Gmail recipient",async t=>{
+  process.env.EMAIL_DELIVERY_ENABLED="true";
+  process.env.REPORT_TEST_RECIPIENT="controlled@example.com";
+  let messages=0;
+  t.mock.method(globalThis,"fetch",async (target:string|URL)=>{
+    const url=new URL(target);
+    if (url.hostname==="oauth2.googleapis.com") return Response.json({access_token:"mocked",expires_in:3600});
+    if (url.hostname==="gmail.googleapis.com" && url.pathname.endsWith("/messages/send")) {
+      messages++;
+      return Response.json({id:"gmail-daily"});
+    }
+    assert.fail("Unexpected outbound request");
+  });
+  const nextSession={...session,date:"2026-12-16"};
+  await db.query("INSERT INTO market_sessions(session_date,open_local,close_local) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING",
+    [nextSession.date,nextSession.open,nextSession.close]);
+  const result=await lockedJob("report-test",99003,connection=>dailyReport(connection,new PaperBroker("mock","mock"),
+    new Date("2026-12-16T14:04:00Z")));
+  assert.equal(result.status,"ok",JSON.stringify(result));
+  assert.equal(messages,1);
+  const row=(await db.query("SELECT id,plain,recipient,status FROM outgoing_mail WHERE gmail_id='gmail-daily'")).rows[0];
+  assert.equal(row.recipient,"controlled@example.com");
+  assert.equal(row.status,"sent");
+  assert.match(row.plain,/Realized P&L from matched fills: -\$50\.00/);
+  assert.match(row.plain,/Completed round trips: 1 \/ 20/);
+  assert.match(row.plain,/https:\/\/www\.benzinga\.com\/story/);
+  const operations=await readOperations({email:"investment@example.invalid",role:"investment",family_id:null});
+  assert.ok(operations.mailbox?.refreshed_at);
+  assert.ok(operations.sent.some(mail=>mail.status==="sent"));
+
+  process.env.EMAIL_DELIVERY_ENABLED="false";
+});
+
+test("the public assessment projects broker facts and excludes private users, allocations and mail",async()=>{
+  const [investment,owner,family]=await Promise.all([
+    publicAssessment("investment"),publicAssessment("owner"),publicAssessment("family"),
+  ]);
+  assert.equal(investment.state,"available");
+  assert.equal(investment.fills.length,2);
+  assert.deepEqual(investment.fills.map(fill=>fill.symbol),["TEST","TEST"]);
+  assert.equal(owner.contributions[0].symbol,"TEST");
+  assert.ok(Math.abs(family.initial-100000/14)<1e-8);
+  assert.equal(family.fills.length,0);
+  assert.equal(family.snapshot?.cash,null);
+  assert.equal(family.snapshot?.unrealized,null);
+  const serialized=JSON.stringify([investment,owner,family]);
+  for (const privateField of ["dedicated@example.com","controlled@example.com","Small Family","gmail-daily","cash reserve = 35%","paper-fixture"]) {
+    assert.ok(!serialized.includes(privateField));
+  }
+});
+
+test("the dashboard policy is bounded, immutable and version-fenced",async()=>{
+  const prior=(await db.query("SELECT id,settings FROM policy_versions ORDER BY id DESC LIMIT 1")).rows[0];
+  const form=new FormData();
+  form.set("version",prior.id);
+  for (const [name,value] of Object.entries(prior.settings)) {
+    if (typeof value==="number") form.set(name,String(value));
+  }
+  form.set("paused","yes");
+  const parsed=parsePolicyForm(form);
+  assert.ok(parsed);
+  assert.equal(await saveDashboardPolicy(parsed),"saved");
+  assert.equal(await saveDashboardPolicy(parsed),"stale");
+  form.set("reservePct","0");
+  assert.equal(parsePolicyForm(form),null);
+  const current=(await db.query("SELECT settings FROM policy_versions ORDER BY id DESC LIMIT 1")).rows[0];
+  assert.equal(current.settings.paused,true);
+  const old=(await db.query("SELECT settings FROM policy_versions WHERE id=$1",[prior.id])).rows[0];
+  assert.equal(old.settings.paused,false);
+});
+
+test("a replayed managed delivery is recorded once and does not rerun job lanes",async()=>{
+  delete process.env.OPERATIONAL_GMAIL_ADDRESS;
+  const sender={source:"qstash" as const,messageId:"fixture-scheduler-replay"};
+  const first=await heartbeat(sender);
+  const second=await heartbeat(sender);
+  assert.equal(first.status,"ok");
+  assert.equal(second.status,"ok");
+  if (second.status==="ok") assert.equal(second.detail.skipped,"duplicate delivery");
+  const {rows}=await db.query("SELECT count(*)::int AS count FROM scheduler_deliveries WHERE event_id=$1",[sender.messageId]);
+  assert.equal(rows[0].count,1);
+  const lanes=await db.query("SELECT count(*)::int AS count FROM job_runs WHERE name IN ('inbox','news','report','trading')");
+  assert.equal(lanes.rows[0].count,4);
+});
