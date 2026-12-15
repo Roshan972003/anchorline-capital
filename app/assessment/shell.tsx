@@ -34,7 +34,7 @@ export function AssessmentShell({view,market,fresh,children}:{view:ViewId;market
     footer={<a href="https://github.com/Roshan972003/anchorline-capital" title="Public GitHub repository" className="rail-external">
       <ArrowUpRight size={16}/><span>GitHub repository</span>
     </a>}
-    topbar={<><span className="pill paper"><i/>Paper trading</span>{market}{fresh&&<span className="fresh">{fresh}</span>}
+    topbar={<><span className="pill paper"><i/>Paper trading · simulated funds</span>{market}{fresh&&<span className="fresh">{fresh}</span>}
       <nav className="people" aria-label="Stakeholder view">{people.map(person=><Link key={person.id} href={person.href} aria-current={person.id===view?"page":undefined}>{person.label}</Link>)}</nav></>}>
     {children}
   </Workspace>;

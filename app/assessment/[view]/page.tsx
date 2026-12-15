@@ -25,7 +25,7 @@ const tone=(amount:number|null)=>amount===null || amount===0?"":amount>0?"good":
 const chipTone=(amount:number|null)=>amount===null || amount===0?"":amount>0?"up":"down";
 
 function Panel({title,note,id,className="",children}:{title:string;note?:string;id?:string;className?:string;children:React.ReactNode}) {
-  return <section id={id} className={`panel ${className}`}><header className="panel-head"><h2>{title}</h2>{note&&<span className="subtle">{note}</span>}</header>{children}</section>;
+  return <section id={id} className={`panel tile ${className}`}><header className="panel-head"><h2>{title}</h2>{note&&<span className="subtle">{note}</span>}</header>{children}</section>;
 }
 
 function Strip({items}:{items:{label:string;amount:string;tone?:string;hint?:string}[]}) {
@@ -58,7 +58,7 @@ function Risk({report}:{report:PublicAssessment}) {
   const {snapshot,totals}=report;
   const exposure=snapshot?Number(snapshot.exposure):null;
   const state=(fact:boolean|null|undefined)=>fact===true?"ok":fact===false?"bad":"na";
-  return <Panel title="Risk monitor" note="Observed, not assumed" id="risk">
+  return <Panel title="Risk monitor" note="Observed" id="risk">
     <div className="panel-body meters">
       <Meter label="Largest position vs 10% cap" amount={exposure===null?"Unavailable":`${exposure.toFixed(2)}%`} share={exposure===null?undefined:exposure*10} state={exposure!==null&&exposure>10?"bad":"ok"}/>
       <Meter label="Cash balance positive" amount={snapshot?.cash_positive===true?"Observed":snapshot?.cash_positive===false?"Breach":"Unavailable"} state={state(snapshot?.cash_positive)}/>
@@ -72,7 +72,7 @@ function Risk({report}:{report:PublicAssessment}) {
 function Progress({report}:{report:PublicAssessment}) {
   const {snapshot,totals}=report;
   const done=snapshot?Number(totals?.completed??0):0;
-  return <Panel title="Pilot progress" note="Target: 20 completed trades">
+  return <Panel title="Pilot progress" note="Goal 20">
     <div className="panel-body progress-body">
       <Ring value={done} max={20} label="completed trades"/>
       <dl className="mini"><div><dt>Entries executed</dt><dd>{totals?.buys??0}</dd></div>
@@ -160,6 +160,73 @@ function Ledger({report,detailed}:{report:PublicAssessment;detailed:boolean}) {
   </Panel>;
 }
 
+
+function Stream({intel}:{intel:Intelligence}) {
+  const rows=intel?.decisions.slice(0,10)??[];
+  return <section className="panel tile stream-tile">
+    <header className="panel-head"><h2><i className="live"/>Intelligence stream</h2><span className="subtle">Autonomous evaluation, newest first</span></header>
+    {rows.length?<ol className="stream">{rows.map((d,i)=>{
+      const src=d.url?evidenceURL(d.url):null;
+      return <li key={i} className={d.accepted?"entry":""}>
+        <div className="ev-top"><b className="sym">{d.symbol??"—"}</b><span className={`verdict ${d.accepted?"go":""}`}>{d.accepted?"Entry approved":"Abstained"}</span>
+          {d.confidence!=null&&<span className="conf">{d.confidence}% model confidence</span>}<time>{clock.format(d.decided_at)}</time></div>
+        {d.headline&&<h3>{d.headline}</h3>}
+        <p>{d.reason}</p>
+        {src&&<a className="subtle-link" href={src.href} rel="noreferrer" target="_blank">Source evidence <ArrowUpRight size={12}/></a>}
+      </li>;
+    })}</ol>:<p className="empty">The agent has not evaluated an article yet. Each evaluation will appear here with its evidence and reason.</p>}
+    <Link className="panel-link" href="/assessment/intelligence">Search every decision <ArrowUpRight size={13}/></Link>
+  </section>;
+}
+
+function Funnel({intel,report}:{intel:Intelligence;report:PublicAssessment}) {
+  const cov=intel?.coverage;
+  const reviewed=cov?cov.statuses.filter(x=>["abstained","candidate"].includes(x.status)).reduce((n,x)=>n+Number(x.count),0):0;
+  const steps=cov?[
+    {label:"Articles ingested",n:Number(cov.ingested),hint:`${cov.symbols} symbols`},
+    {label:"Past the pre-filter",n:reviewed,hint:"Sent to evidence review"},
+    {label:"Qualified signals",n:Number(cov.qualified),hint:"Passed evidence and risk gates"},
+    {label:"Paper entries",n:Number(report.totals?.buys??0),hint:"Executed at the broker"},
+  ]:[];
+  const top=Math.max(1,...steps.map(step=>step.n));
+  return <Panel title="Discovery funnel" note="Since pilot start">
+    {steps.length?<div className="funnel">{steps.map(step=><div key={step.label}>
+      <div><span>{step.label}</span><b>{step.n}</b></div><i><u style={{width:`${Math.max(step.n?2:0,100*step.n/top)}%`}}/></i><small>{step.hint}</small></div>)}</div>
+      :<p className="empty">Discovery data is unavailable.</p>}
+    {cov&&Number(cov.blocked)>0&&<p className="chart-note">{cov.blocked} articles are waiting on publisher access. They are retried, never bypassed.</p>}
+  </Panel>;
+}
+
+function Reasons({intel}:{intel:Intelligence}) {
+  const reasons=intel?.coverage?.reasons??[];
+  const top=Math.max(1,...reasons.map(r=>Number(r.count)));
+  return <Panel title="Why the agent said no" note="Rejection reasons">
+    {reasons.length?<div className="funnel reasons">{reasons.map(r=><div key={r.reason}>
+      <div><span>{r.reason}</span><b>{r.count}</b></div><i><u style={{width:`${100*Number(r.count)/top}%`}}/></i></div>)}</div>
+      :<p className="empty">No rejections recorded yet.</p>}
+  </Panel>;
+}
+
+function Hero({report,intel,chip,daily,name}:{report:PublicAssessment;intel:Intelligence;chip:React.ReactNode;daily:number|null;name:string}) {
+  const {snapshot,totals,initial}=report;
+  const flat=report.fills.length===0 && Number(snapshot?.exposure??0)===0;
+  void intel;
+  return <section className="panel tile hero">
+    <div className="hero-top">
+      <div className="hero-value"><span>{name}</span><strong>{value(snapshot?.equity)}</strong></div>
+      <div className="hero-chip">{chip}{flat&&<span className="chip" title="Equity equals starting cash because no position has been opened. The line moves with the first broker fill.">No positions opened yet</span>}<small>Started at {value(initial)}</small></div>
+    </div>
+    <dl className="metrics">
+      <div><dt>Cash</dt><dd>{value(snapshot?.cash)}</dd></div>
+      <div><dt>Largest position</dt><dd>{snapshot?`${Number(snapshot.exposure).toFixed(2)}%`:"—"}<small> of 10% cap</small></dd></div>
+      <div><dt>Realized</dt><dd className={tone(Number(totals?.realized??0))}>{value(totals?.realized)}</dd></div>
+      <div><dt>Unrealized</dt><dd className={tone(snapshot?.unrealized==null?null:Number(snapshot.unrealized))}>{value(snapshot?.unrealized)}</dd></div>
+      <div><dt>Vs prior session</dt><dd className={tone(daily)}>{daily===null?"Pending":percent(daily)}</dd></div>
+    </dl>
+    <div className="hero-chart">{report.series.length?<EquityChart series={report.series} variant="market"/>:<div className="chart-empty">{report.state==="unavailable"?"Portfolio data is temporarily unavailable.":"Awaiting the first broker observation."}</div>}</div>
+  </section>;
+}
+
 function ExecutiveBrief({report}:{report:PublicAssessment}) {
   const {snapshot,totals}=report;
   const facts=snapshot?{equity:Number(snapshot.equity),cash:Number(snapshot.cash),completed:Number(totals?.completed??0),
@@ -194,23 +261,19 @@ export default async function AssessmentPage({params}:{params:Promise<{view:stri
   const chip=<span className={`chip ${chipTone(gain)}`}>{signed(gain)} · {percent(total)}</span>;
 
   if (view==="investment") return <AssessmentShell view="investment" market={market} fresh={fresh}>
-    <header className="ac-head">
-      <div className="ac-value"><span>Investment command centre · Karthik</span><strong>{value(snapshot?.equity)}</strong>{chip}
-        <small>Starting capital {value(initial)} · {daily===null?"prior-session comparison pending":`${percent(daily)} vs prior session`}</small></div>
-      <Strip items={[
-        {label:"Cash",amount:value(snapshot?.cash)},
-        {label:"Largest position",amount:snapshot?`${Number(snapshot.exposure).toFixed(2)}%`:"—",hint:"cap 10%"},
-        {label:"Realized P&L",amount:value(totals?.realized),tone:tone(Number(totals?.realized??0))},
-        {label:"Unrealized P&L",amount:value(snapshot?.unrealized),tone:tone(snapshot?.unrealized==null?null:Number(snapshot.unrealized))},
-      ]}/>
-    </header>
     {report.state==="unavailable"&&<p className="empty" role="status">Portfolio data is temporarily unavailable.</p>}
-    <div className="ac-grid">
-      <div className="c8"><Equity report={report}/></div><div className="c4"><Allocation report={report}/></div>
-      <div className="c4"><Risk report={report}/></div><div className="c4"><Progress report={report}/></div><div className="c4"><Operations intel={intel}/></div>
-      <div className="c7"><News report={report}/></div><div className="c5"><Decisions intel={intel}/></div>
-      <div className="c12"><Ledger report={report} detailed/></div>
-      <div className="c6"><Activity intel={intel}/></div><div className="c3"><PilotDays days={days}/></div><div className="c3"><Costs report={report}/></div>
+    <div className="bento bento-inv">
+      <Hero report={report} intel={intel} chip={chip} daily={daily} name="Investment command centre · Karthik"/>
+      <div className="t-alloc"><Allocation report={report}/></div>
+      <div className="t-stream"><Stream intel={intel}/></div>
+      <div className="t-side">
+        <div className="t-pair"><Risk report={report}/><Progress report={report}/></div>
+        <Funnel intel={intel} report={report}/>
+      </div>
+      <div className="t-news"><News report={report}/></div>
+      <div className="t-sys"><Operations intel={intel}/><Activity intel={intel}/></div>
+      <div className="t-ledger"><Ledger report={report} detailed/></div>
+      <div className="t-foot"><Reasons intel={intel}/><PilotDays days={days}/><Costs report={report}/></div>
     </div>
   </AssessmentShell>;
 
