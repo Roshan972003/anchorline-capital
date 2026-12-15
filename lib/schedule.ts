@@ -2,6 +2,7 @@ import { PaperBroker } from "./alpaca";
 import { hasMailboxCredentials, hasPaperCredentials, mailEnabled, PILOT_END, PILOT_START, TIMEZONE, safeError, sessionDate } from "./config";
 import { lockedJob } from "./db";
 import { analyzeNews, ingestNews } from "./evidence";
+import { refreshExecutiveBrief } from "./executive-brief";
 import { pollInbox } from "./gmail";
 import { dailyReport } from "./report";
 import { tradingTick } from "./trading";
@@ -27,11 +28,13 @@ export function heartbeat(sender:SchedulerIdentity) {
         Promise.resolve({stage:"waiting for Alpaca Paper configuration"})).catch(failure("trading")),
       lockedJob("inbox",717012,db=>hasMailboxCredentials() ? pollInbox(db,now) :
         Promise.resolve({stage:"waiting for Gmail configuration"})).catch(failure("inbox")),
-      lockedJob("report",717014,db=>{
+      lockedJob("report",717014,async db=>{
         const delivery=mailEnabled();
-        return hasPaperCredentials() && (!delivery || hasMailboxCredentials())
-          ? dailyReport(db,new PaperBroker(),new Date(),!delivery)
-          : Promise.resolve({stage:"waiting for provider configuration"});
+        if (!hasPaperCredentials() || (delivery && !hasMailboxCredentials())) return {stage:"waiting for provider configuration"};
+        const report=await dailyReport(db,new PaperBroker(),new Date(),!delivery);
+        if (!("session" in report) || !process.env.GEMINI_API_KEY || !process.env.GEMINI_MODEL) return report;
+        const brief=await refreshExecutiveBrief(db,now).catch(error=>({stage:"unavailable",reason:safeError(error)}));
+        return {...report,brief};
       }).catch(failure("report")),
       lockedJob("news",717013,async db=>{
         if (!newsHours(now)) return {stage:"outside news hours"};

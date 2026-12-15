@@ -1,12 +1,17 @@
+import { Allocation } from "@/app/allocation";
+import { AnchorMark } from "@/app/anchor-mark";
+import { Workspace } from "@/app/workspace-tools";
+import { HoldingCountdown } from "../holding-countdown";
+import { FilterTable } from "../filter-table";
 import { ProviderCheckPanel } from "../provider-check";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import {
-  Activity, ArrowDownToLine, ArrowLeft, ArrowUpRight, BookOpen, ChartNoAxesCombined, ClipboardList,
-  Gauge, LayoutGrid, LogOut, Mail, ShieldCheck, TrendingUp,
+  Activity, ArrowDownToLine, ArrowLeft, ArrowUpRight, BookOpen, ClipboardList,
+  Gauge, LayoutGrid, LogOut, Mail, ShieldCheck,
 } from "lucide-react";
 import { identity, MAY_OPERATE, type Identity } from "@/lib/auth";
-import { FACULTY, INITIAL_CAPITAL, IST } from "@/lib/config";
+import { FACULTY, INITIAL_CAPITAL, IST, sessionDate } from "@/lib/config";
 import { overview, readFamily, readLedger, readOperations, readOwner, readResearch, readRisk, readTrade,
   type Book, type Snapshot, type TradeRow } from "@/lib/dashboard";
 import { EquityChart } from "@/app/equity-chart";
@@ -68,19 +73,35 @@ function RiskLines({snapshot}:{snapshot:Snapshot|null}) {
     <div><span>Single-stock exposure</span><strong className={Number(snapshot?.exposure)>10?"bad":""}>{snapshot ? `${Number(snapshot.exposure).toFixed(2)}% / 10%`:"Awaiting data"}</strong></div>
   </>;
 }
-function TradeTable({trades}:{trades:TradeRow[]}) {
-  return <Table heads={["Instrument","Order state","Filled / ordered","Avg. fill","Recorded at","Reason"]}
-    rows={trades.map(trade=>[
-      <Link className="strong-link" href={`/console/trades/${trade.id}`}>{trade.symbol} <ArrowUpRight size={13}/></Link>,
-      <Tag tint={trade.state==="filled"?"positive":trade.state==="unknown"?"caution":""}>{trade.side} · {trade.state}</Tag>,
-      <span className="numeric">{trade.fill_qty??"—"} / {trade.order_qty}</span>,
-      dollar(trade.avg),date(trade.at),<span className="table-copy">{trade.reason}</span>,
-    ])} empty="No strategy orders are recorded." />;
+function tradeCells(trade:TradeRow) {
+  return [
+    <Link className="strong-link" href={`/console/trades/${trade.id}`}>{trade.symbol} <ArrowUpRight size={13}/></Link>,
+    <Tag tint={trade.state==="filled"?"positive":trade.state==="unknown"?"caution":""}>{trade.side} · {trade.state}</Tag>,
+    <span className="numeric">{trade.fill_qty??"—"} / {trade.order_qty}</span>,
+    dollar(trade.avg),date(trade.at),<span className="table-copy">{trade.reason}</span>,
+  ];
 }
+function TradeTable({trades,interactive=false}:{trades:TradeRow[];interactive?:boolean}) {
+  const heads=["Instrument","Order state","Filled / ordered","Avg. fill","Recorded at","Reason"];
+  if (!interactive) return <Table heads={heads} rows={trades.map(tradeCells)} empty="No strategy orders are recorded."/>;
+  return <FilterTable heads={heads} label="strategy orders" filterLabel="Order state" empty="No strategy orders are recorded."
+    records={trades.map(trade=>({id:trade.id,search:`${trade.symbol} ${trade.side} ${trade.reason} ${trade.state} ${trade.headline??""}`,
+      group:trade.state,sort:[trade.symbol,trade.state,trade.fill_qty===null?null:Number(trade.fill_qty),
+        trade.avg===null?null:Number(trade.avg),+trade.at,trade.reason],cells:tradeCells(trade)}))}/>;
+}
+function allocationFromBook(snapshot:Snapshot|null) {
+  if (!snapshot) return null;
+  const equity=Number(snapshot.equity);
+  const cash=Number(snapshot.cash);
+  return cash>=0 && equity>=cash?{cash,equities:equity-cash}:null;
+}
+
 async function Investment({user}:{user:Identity}) {
   const data=await overview(user);
   const {snapshot,series}=data.book;
   const total=returnPct(snapshot?.equity);
+  const previous=series.findLast(point=>sessionDate(new Date(point.at))<sessionDate(snapshot?.recorded_at??new Date()));
+  const daily=previous?returnPct(snapshot?.equity,previous.value):null;
   const scheduler=data.health.find(job=>job.name==="scheduler");
   const elapsed=scheduler?.last_success ? Date.now()-+scheduler.last_success : Infinity;
   const degraded=data.health.some(job=>job.name!=="scheduler" && job.status==="failed");
@@ -90,7 +111,7 @@ async function Investment({user}:{user:Identity}) {
     <PageHead title="Portfolio overview" subtitle="US equities paper pilot · December 14–18, 2026" action={<Tag tint={data.execution?"positive":"caution"}>{data.execution?"Paper entries enabled":"Paper entries disabled"}</Tag>}/>
     <div className="stats">
       <Stat title="Portfolio equity" value={dollar(snapshot?.equity)} hint={snapshot?`Observed ${date(snapshot.recorded_at)}`:"Awaiting Alpaca Paper"}/>
-      <Stat title="Total return" value={percent(total)} hint="Against $100,000 initial capital" style={tone(total)}/>
+      <Stat title="Total return" value={percent(total)} hint={daily===null?"Against $100,000 initial capital":`${percent(daily)} vs. prior observed session`} style={tone(total)}/>
       <Stat title="Cash available" value={dollar(snapshot?.cash)} hint={snapshot?verdict(snapshot.compliance.cashPositive,"Positive balance","Cash breach"):"Awaiting reconciliation"}/>
       <Stat title="Realized / unrealized" value={snapshot?`${dollar(data.totals.realized)} / ${dollar(snapshot.unrealized)}`:"—"} hint="From reconciled broker fills and positions"/>
     </div>
@@ -107,9 +128,10 @@ async function Investment({user}:{user:Identity}) {
     </div>
     <Panel title="Open positions" side={<span className="subtle">{data.positions.length} recorded</span>}>
       <Table heads={["Symbol","Shares","Market value","Unrealized P&L","Holding deadline"]}
-        rows={data.positions.map(pos=>[<b>{pos.symbol}</b>,pos.qty,dollar(pos.market_value),<span className={tone(pos.unrealized)}>{dollar(pos.unrealized)}</span>,date(pos.deadline)])}
+        rows={data.positions.map(pos=>[<b>{pos.symbol}</b>,pos.qty,dollar(pos.market_value),<span className={tone(pos.unrealized)}>{dollar(pos.unrealized)}</span>,<div className="stack">{date(pos.deadline)}<HoldingCountdown deadline={pos.deadline?.toISOString()??null}/></div>])}
         empty={snapshot?"The broker reported no open positions.":"Positions will appear after the first broker reconciliation."}/>
     </Panel>
+    <Allocation mix={allocationFromBook(snapshot)}/>
     <Panel title="Recent order activity" side={<Link className="subtle-link" href="/console/trades">Trade ledger <ArrowUpRight size={13}/></Link>}>
       <TradeTable trades={data.trades}/>
     </Panel>
@@ -174,7 +196,7 @@ async function Ledger({user}:{user:Identity}) {
   return <>
     <PageHead title="Trade intelligence" subtitle="Paper orders, broker fills and the catalyst behind each entry"
       action={<a className="outline" href="/api/export/trades"><ArrowDownToLine size={15}/> Export trades</a>}/>
-    <Panel title="Strategy order ledger"><TradeTable trades={data.trades}/></Panel>
+    <Panel title="Strategy order ledger"><TradeTable trades={data.trades} interactive/></Panel>
     {data.external.length>0 && <Panel title="Broker fills outside the strategy ledger"><Table heads={["Symbol","Side","Shares","Price","Time"]}
       rows={data.external.map(row=>[row.symbol,row.side,row.qty,dollar(row.price),date(row.filled_at)])} empty="No external fills."/></Panel>}
   </>;
@@ -191,9 +213,10 @@ async function TradeDetail({user,id}:{user:Identity;id:string}) {
       <Stat title="Average fill" value={dollar(trade.avg)} hint="Broker order record"/>
       <Stat title="Round-trip P&L" value={dollar(trade.outcome)} hint={trade.outcome==null?"Awaiting closed outcome":"Based on fills"} style={tone(trade.outcome)}/>
     </div>
-    <Panel title="Decision rationale"><div className="prose-block"><p>{trade.reason}</p><p className="muted">Holding deadline · {date(trade.deadline)}</p></div></Panel>
-    <Panel title="Broker fills"><Table heads={["Fill","Quantity","Price","Time"]} rows={trade.fills.map(fill=>[
-      fill.id,fill.qty,dollar(fill.price),date(fill.filled_at),
+    <Panel title="Decision rationale"><div className="prose-block"><p>{trade.reason}</p><p className="muted">Holding deadline · {date(trade.deadline)} · {trade.outcome==null?<HoldingCountdown deadline={trade.deadline?.toISOString()??null}/>:"Closed"}</p></div></Panel>
+    <Panel title="Position order history"><TradeTable trades={trade.orders}/></Panel>
+    <Panel title="Broker fills"><Table heads={["Fill","Side","Quantity","Price","Time"]} rows={trade.fills.map(fill=>[
+      fill.id,fill.side,fill.qty,dollar(fill.price),date(fill.filled_at),
     ])} empty="The broker has not reported fills for this order."/></Panel>
     <Panel title="Supporting evidence" side={<EvidenceLink url={trade.url}/>}><div className="prose-block">
       {signal ? <>
@@ -209,27 +232,55 @@ async function Research({user}:{user:Identity}) {
   const data=await readResearch(user);
   return <>
     <PageHead title="Research & learning" subtitle="Publisher evidence, evaluated opportunities and observed source outcomes"/>
-    <Panel title="News intelligence"><Table heads={["Published","Symbol","News and source","Status"]}
-      rows={data.news.map(item=>[date(item.published_at),item.symbols.join(", ")||"—",
-        <div className="stack"><b>{item.headline}</b><EvidenceLink url={item.url} label={item.source}/></div>,<Tag>{item.analysis_status}</Tag>])}
-      empty="The news connector has not recorded any articles."/></Panel>
+    <Panel title="News intelligence">
+      <FilterTable heads={["Published","Symbol","News and source","Catalyst","Confidence","Status"]}
+        label="market news" filterLabel="Catalyst" empty="The news connector has not recorded any articles."
+        records={data.news.map((item,index)=>({
+          id:item.id+index,search:[item.headline,item.source,item.symbols.join(" "),item.category,item.analysis_status].filter(Boolean).join(" "),
+          group:item.category??"Unclassified",sort:[+item.published_at,item.symbols.join(", "),item.headline,item.category,item.confidence,item.analysis_status],
+          cells:[date(item.published_at),item.symbols.join(", ")||"—",
+            <div className="stack"><b>{item.headline}</b><EvidenceLink url={item.url} label={item.source}/></div>,
+            item.category??"Unclassified",item.confidence===null?"—":`${item.confidence}%`,<Tag>{item.analysis_status}</Tag>],
+        }))}/>
+    </Panel>
     <Panel title="Decision ledger"><Table heads={["Time","Symbol","Decision","Reason"]} rows={data.decisions.map(row=>[
       date(row.decided_at),row.symbol??"—",<Tag tint={row.accepted?"positive":""}>{row.accepted?"Approved":"Abstained"}</Tag>,
       <div className="stack"><span>{row.reason}</span><EvidenceLink url={row.evidence?.url}/></div>,
     ])} empty="No opportunities have been evaluated."/></Panel>
-    <Panel title="Source learning"><Table heads={["Source","Evidence credibility","Signal utility","Sample size","Last outcome","Updated"]} rows={data.learning.map(row=>[
-      row.source,`${(Number(row.credibility)*100).toFixed(1)}%`,`${(Number(row.utility)*100).toFixed(1)}%`,row.samples,
-      row.aligned?"Direction aligned":"Direction unconfirmed",date(row.evaluated_at),
+    <Panel title="Source learning"><Table heads={["Source","Evidence credibility","Recent credibility","Signal utility","Sample","Net P&L","Explanation"]} rows={data.learning.map(row=>[
+      row.source,`${(Number(row.credibility)*100).toFixed(1)}%`,
+      <div className="credibility-trend" aria-label={row.history.map(score=>`${(score*100).toFixed(1)}%`).join(", ")}>
+        {row.history.map((score,index)=><span key={index} title={`${(score*100).toFixed(1)}%`}
+          style={{height:`${Math.max(10,Math.round(score*100))}%`}} />)}
+      </div>,`${(Number(row.utility)*100).toFixed(1)}%`,
+      row.samples<5?`${row.samples} · limited sample`:row.samples,dollar(row.source_pnl),
+      <div className="stack"><span>{row.detail.evidence}</span><small>{row.aligned?"Direction aligned":"Direction unconfirmed"} · {date(row.evaluated_at)}</small></div>,
     ])} empty="Source estimates update as reconciled trades close."/></Panel>
+    <Panel title="Closed outcomes by catalyst"><Table heads={["Catalyst","Closed trades","Profitable trades","Realized P&L"]}
+      rows={data.catalysts.map(row=>[row.category??"Unclassified",row.n,row.aligned,dollar(row.pnl)])}
+      empty="No closed trades are available for catalyst analysis."/></Panel>
+
   </>;
 }
 const policyNames:Record<string,string>={reservePct:"Cash reserve floor",positionPct:"Entry sizing",confidenceMin:"Minimum confidence",
   maxPositions:"Max open positions",stopPct:"Stop threshold",profitPct:"Take profit",drawdownPct:"Drawdown pause",paused:"New entries paused"};
 async function Risk({user,message}:{user:Identity;message?:string}) {
-  const versions=await readRisk(user);
+  const state=await readRisk(user);
+  const {versions,snapshot}=state;
   const active=versions[0];
   return <>
-    <PageHead title="Strategy & risk" subtitle="Long-only US equities with deterministic risk controls"/>
+    <PageHead title="Strategy & risk" subtitle="Long-only US equities with deterministic risk controls"
+      action={user.role==="investment" && active && active.settings.paused!==true ? <form action="/api/policy" method="post">
+        <input type="hidden" name="version" value={active.id}/><input type="hidden" name="paused" value="yes"/>
+        {riskFields.map(field=><input key={field.name} type="hidden" name={field.name} value={String(active.settings[field.name])}/>)}
+        <button type="submit" className="outline emergency-pause">Pause new paper entries</button>
+      </form>:active?.settings.paused===true?<Tag tint="caution">New entries paused</Tag>:null}/>
+    <div className="stats">
+      <Stat title="Observed cash" value={dollar(snapshot?.cash)} hint={snapshot?date(snapshot.recorded_at):"Awaiting broker data"}/>
+      <Stat title="Minimum cash reserve" value={dollar(state.reserve)} hint="Based on the current risk policy"/>
+      <Stat title="Working buy reservations" value={dollar(snapshot?state.pending:null)} hint={state.pending===null?"An order is awaiting reconciliation":"Remaining limit order value"}/>
+      <Stat title="Portfolio drawdown" value={percent(snapshot?.compliance.drawdownPct)} hint="From the observed high-water mark"/>
+    </div>
     <div className="split equal">
       <Panel title="Current policy" side={<Tag>{active?`Version ${active.id}`:"Unavailable"}</Tag>}><div className="score">
         {Object.entries(policyNames).map(([key,label])=>{const value=active?.settings[key];
@@ -256,15 +307,24 @@ async function Risk({user,message}:{user:Identity;message?:string}) {
         <button className="outline" type="submit">Save policy</button>
       </form>
     </Panel>}
+    <Panel title="Exposure by stock"><Table heads={["Symbol","Position value","Reserved buys","Observed exposure"]}
+      rows={state.groups.map(row=>{
+        const pct=snapshot && row.reserved!==null && Number(snapshot.equity)>0 ? 100*(row.market+row.reserved)/Number(snapshot.equity) : null;
+        return [row.symbol,dollar(row.market),dollar(row.reserved),pct===null?"Unavailable":`${pct.toFixed(2)}% / 10%`];
+      })} empty={snapshot?"No stock positions or working reservations are recorded.":"Awaiting a broker observation."}/></Panel>
+    <Panel title="Blocked orders and abstentions"><Table heads={["Symbol","Reason","Recorded at"]}
+      rows={state.blocked.map(row=>[row.symbol??"—",row.reason,date(row.decided_at)])} empty="No blocked or abstained decisions are recorded."/></Panel>
     <Panel title="Policy change history"><Table heads={["Version","Effective time","Source","Settings"]} rows={versions.map(row=>[
-      row.id,date(row.effective_at),row.origin,<span className="table-copy">{Object.entries(row.settings).map(([key,value])=>`${policyNames[key]??key} ${value}`).join(" · ")}</span>,
+      row.id,date(row.effective_at),row.origin,<span className="table-copy">{Object.entries(row.settings).filter(([key,value])=>!row.prior || row.prior[key]!==value)
+        .map(([key,value])=>`${policyNames[key]??key} ${row.prior?`${row.prior[key]} → `:""}${value}`).join(" · ")||"No settings changed"}</span>,
     ])} empty="No policy versions are recorded."/></Panel>
   </>;
 }
 async function Operations({user}:{user:Identity}) {
   const data=await readOperations(user);
   const heartbeat=data.jobs.find(job=>job.name==="scheduler")?.last_success;
-  const next=heartbeat?new Date(+heartbeat+5*60_000):null;
+  const expiry=heartbeat ? Date.now()-+heartbeat : Infinity;
+  const next=expiry<12*60_000 ? new Date((Math.floor(Date.now()/(5*60_000))+1)*5*60_000):null;
   return <>
     <PageHead title="Autonomous operations" subtitle="Cloud heartbeat, provider configuration, Gmail and AI usage"
       action={<a className="outline" href="/api/export/audit"><ArrowDownToLine size={15}/> Export audit</a>}/>
@@ -280,12 +340,19 @@ async function Operations({user}:{user:Identity}) {
           <a className="subtle-link" href="/api/auth/gmail/start">{data.mailbox?"Reconnect Gmail":"Connect Gmail"} <ArrowUpRight size={14}/></a>}
       </div></Panel>
     </div>
-    <Panel title="Scheduled jobs" side={<span className="subtle">{next?`Next expected ${date(next)}`:"Awaiting heartbeat"}</span>}>
+    <Panel title="Recorded workflow"><div className="score">
+      {Object.entries(data.workflow).map(([key,count])=><div key={key}><span>{{news:"News observations",signals:"Verified signals",decisions:"Risk and evidence decisions",orders:"Reserved orders",fills:"Broker fills"}[key]}</span><strong>{count}</strong></div>)}
+    </div></Panel>
+    <Panel title="Scheduled jobs" side={<span className="subtle">{next?`Next expected ${date(next)}`:"No recent successful schedule"}</span>}>
       <Table heads={["Job","Status","Last attempt","Last success","Failures","Run details"]} rows={data.jobs.map(job=>[
         job.name,<Tag tint={job.status==="ok"?"positive":job.status==="failed"?"caution":""}>{job.status}</Tag>,date(job.started_at),date(job.last_success),job.failures,
         <span className="table-copy">{job.detail?.slice(0,300)??"—"}</span>,
       ])} empty="No hosted job has run yet."/>
     </Panel>
+    <Panel title="Recent runs and recovery"><Table heads={["Job","State","Started","Finished","Recorded result"]}
+      rows={data.history.map(run=>[run.name,<Tag tint={run.status==="failed"?"caution":""}>{run.status}</Tag>,
+        date(run.started_at),date(run.finished_at),<span className="table-copy">{run.detail?.slice(0,260)??"—"}</span>])}
+      empty="No scheduled job runs are recorded."/></Panel>
     <Panel title="Daily AI usage" side={<span className="subtle">Infrastructure {dollar(data.infrastructure)} / day</span>}>
       <Table heads={["US date","Calls","Tokens","Estimated model cost"]} rows={data.costs.map(row=>{
         const estimate=row.usd==null?"Unavailable":`$${Number(row.usd).toFixed(4)}`;
@@ -295,8 +362,13 @@ async function Operations({user}:{user:Identity}) {
     <Panel title="Sent mail and reports"><Table heads={["Subject","State","Last update"]} rows={data.sent.map(row=>[
       row.subject,<Tag tint={row.status==="sent"?"positive":""}>{row.status}</Tag>,date(row.updated_at),
     ])} empty="No outbound mail recorded."/></Panel>
-    {data.inbox && <Panel title="Policy inbox"><Table heads={["Subject","Status","Result","Received"]} rows={data.inbox.map(row=>[
-      row.subject??"—",<Tag>{row.status}</Tag>,row.reason,date(row.received_at),
+    {data.sent.some(row=>row.report_body) && <Panel title="Daily report archive"><div className="report-archive">
+      {data.sent.filter(row=>row.report_body).map(row=><details key={row.id}><summary>{row.subject}</summary><pre>{row.report_body}</pre></details>)}
+    </div></Panel>}
+    {data.inbox && <Panel title="Policy inbox"><Table heads={["Subject","Sender check","Status","Validation","Received"]} rows={data.inbox.map(row=>[
+      row.subject??"—",row.verified?"Verified":"Unverified",<Tag>{row.status}</Tag>,
+      <div className="stack"><span>{row.reason}</span>{row.version&&<Link className="subtle-link" href="/console/risk">Review policy version {row.version}</Link>}</div>,
+      date(row.received_at),
     ])} empty="No incoming messages processed."/></Panel>}
     <Panel title="Audit trail"><Table heads={["Event","Time"]} rows={data.audit.map(row=>[row.kind,date(row.created_at)])} empty="No audit events recorded."/></Panel>
   </>;
@@ -319,18 +391,16 @@ export default async function Console({params,searchParams}:{params:Promise<{vie
   else if (selected==="operations") content=<Operations user={user}/>;
   else content=<Investment user={user}/>;
 
-  return <div className="console">
-    <aside className="sidebar"><Link href="/console" className="brand"><span className="mark"><ChartNoAxesCombined size={20}/></span><span>Anchorline <b>Capital</b></span></Link>
-      <div className="desk"><span className="desk-icon"><TrendingUp size={16}/></span><div><b>US Equities</b><small>Paper-trading pilot</small></div></div>
-      <nav aria-label="Console navigation">
-        {navigation.map(({id,name,icon:Icon})=><Link key={id} aria-current={id===selected?"page":undefined} href={id==="overview"?"/console":`/console/${id}`}>
-          <Icon size={17}/><span>{name}</span></Link>)}
-      </nav>
-      {user.role==="investment" && <nav aria-label="Public assessment views" className="assessment-admin">
-        <Link href="/assessment"><ArrowUpRight size={16}/><span>Assessment views</span></Link>
-      </nav>}
-      <div className="account"><span>{roles[user.role]}</span><form action="/api/signout" method="post"><button aria-label="Sign out" title="Sign out"><LogOut size={17}/></button></form></div>
-    </aside>
-    <main className="dashboard"><div className="dashbar"><span>{roles[user.role]}</span>{user.role==="investment"?<Link href="/assessment" className="subtle-link">Public assessment <ArrowUpRight size={13}/></Link>:<Tag>USD · US markets</Tag>}</div><div className="dashboard-content">{content}</div></main>
-  </div>;
+  return <Workspace className={`authenticated persona-${user.role}`} brand={<AnchorMark href="/console"/>}
+    commands={navigation.map(({id,name})=>({label:name,href:id==="overview"?"/console":`/console/${id}`}))}
+    navigation={<><nav aria-label="Console navigation">
+      {navigation.map(({id,name,icon:Icon})=><Link key={id} title={name} aria-current={id===selected?"page":undefined}
+        href={id==="overview"?"/console":`/console/${id}`}><Icon size={17}/><span>{name}</span></Link>)}
+    </nav>{user.role==="investment"&&<nav aria-label="Public assessment">
+      <Link href="/assessment" title="Public assessment"><ArrowUpRight size={16}/><span>Public assessment</span></Link>
+    </nav>}</>}
+    footer={<form action="/api/signout" method="post"><button className="rail-toggle" type="submit" title="Sign out" aria-label="Sign out"><LogOut size={16}/><span>Sign out</span></button></form>}
+    topbar={<><span>{roles[user.role]}</span><span className="workspace-access">Authenticated</span></>}>
+    {content}
+  </Workspace>;
 }

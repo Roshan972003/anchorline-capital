@@ -15,7 +15,7 @@ export async function GET(_request:Request,{params}:{params:Promise<{kind:string
   if (kind!=="trades" && kind!=="audit") return new Response(null,{status:404});
   const db=database();
   const result=kind==="trades" ? await db.query(tradeQuery+" ORDER BY i.created_at DESC") :
-    await db.query("SELECT id,created_at,kind,detail FROM audit_events ORDER BY id DESC");
+    await db.query("SELECT id,created_at,kind FROM audit_events ORDER BY id DESC");
   const keys=result.fields.map(field=>field.name);
   const csv=[keys.map(cell).join(","),...result.rows.map(row=>keys.map(key=>cell(row[key])).join(","))].join("\r\n")+"\r\n";
   return new Response(csv,{headers:{"Content-Type":"text/csv; charset=utf-8",

@@ -19,3 +19,10 @@ The pre-activation checks support requesting explicit approval for initial Alpac
 
 - [Public assessment](https://anchorline-capital-iota.vercel.app/assessment)
 - [Public GitHub repository](https://github.com/Roshan972003/anchorline-capital)
+
+## Investment platform release
+
+- The public Investment Head, Owner and Family Representative views share the Anchorline workspace and retain separate scope. The public [pilot assessment centre](https://anchorline-capital-iota.vercel.app/assessment/scorecard) reports actual observations and sanitized aggregate email status.
+- The protected console retains the existing policy editor and provider checks. It adds searchable market research and order ledgers, correlated fills, pending exposure, policy differences, a rapid pause, job history and the report archive. Audit CSV exports omit private event payloads.
+- The Owner brief can use one cached Gemini priority for current public broker facts, with strictly templated numerical sentences. It uses a ledger summary when a current model selection is unavailable. The research and portfolio pages do not invoke the model on user visits.
+- [ASSIGNMENT_COMPLIANCE.md](ASSIGNMENT_COMPLIANCE.md) distinguishes production verification from fixtures, authorization gates and pilot outcomes. The three public views, scorecard, authenticated navigation and authorization were checked at desktop, tablet and mobile viewport sizes on the fixture deployment.

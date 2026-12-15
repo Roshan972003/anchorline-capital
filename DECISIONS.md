@@ -15,3 +15,6 @@
 - Give Gemini the publisher text and feed headline so it can quote the exact source even when the feed paraphrases it. A trade still requires a supported company-specific event, broker issuer identity, freshness, and deterministic risk checks.
 - Run the scheduled report renderer with delivery disabled during readiness checks. Persist only its status and counts in job telemetry.
 - Estimate the configured Gemini 3.5 Flash-Lite model at standard paid-tier list prices unless explicitly overridden. Label the output as an estimate and keep platform billing separate. [Google pricing](https://aistudio.google.com/docs/pricing#gemini-3-5-flash-lite)
+- Reuse the broker snapshot and fill ledger for the three persona views. The Family Representative shows only an illustrative one-fourteenth projection in public.
+- Cache a Gemini-selected focus for the executive brief. Compose every numeric sentence from the stored broker facts and fall back to a deterministic brief when the cache is stale.
+- Reuse the authenticated policy write for emergency pause, including its origin and stale-version checks. Export only sanitized audit event names and timestamps.

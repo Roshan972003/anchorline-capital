@@ -101,5 +101,5 @@ export async function dailyReport(db:DB,broker:PaperBroker,now:Date,preview=fals
   }
   const id=`daily:${date}:${recipient}`;
   const auth=await mailboxAccess(db);
-  return {stage:await sendOnce(db,auth,{id,recipient,subject:`Anchorline pre-market report | ${date}`,plain,html})};
+  return {session:date,stage:await sendOnce(db,auth,{id,recipient,subject:`Anchorline pre-market report | ${date}`,plain,html})};
 }

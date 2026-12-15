@@ -1,4 +1,6 @@
 import { ArrowUpRight, BarChart3, ChartNoAxesCombined, Network, ShieldCheck } from "lucide-react";
+import { AnchorMark } from "./anchor-mark";
+import { ThemeToggle } from "./workspace-tools";
 import Link from "next/link";
 import { identity } from "@/lib/auth";
 import { databaseConnectionString } from "@/lib/config";
@@ -9,8 +11,8 @@ export default async function Landing() {
   const login=Boolean(databaseConnectionString() && process.env.SESSION_SECRET && process.env.GOOGLE_LOGIN_CLIENT_ID && process.env.GOOGLE_LOGIN_CLIENT_SECRET);
   return <main className="landing">
     <header className="landing-nav">
-      <div className="brand"><span className="mark"><ChartNoAxesCombined size={21}/></span><span>Anchorline <b>Capital</b></span></div>
-      <span className="tag">Paper trading</span>
+      <AnchorMark/>
+      <ThemeToggle/>
     </header>
     <div className="landing-body">
       <div className="landing-hero">

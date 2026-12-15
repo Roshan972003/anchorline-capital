@@ -2,6 +2,8 @@ import type { Identity } from "./auth";
 import { MAY_OPERATE, ownFamily } from "./auth";
 import { databaseConnectionString, entryEnabled, hasMailboxCredentials, hasPaperCredentials, INITIAL_CAPITAL, mailEnabled, sessionDate } from "./config";
 import { database } from "./db";
+import { pendingBuys, policySchema } from "./risk";
+import type { Order } from "./alpaca";
 import type { Signal } from "./evidence";
 
 export type Snapshot = {recorded_at:Date;equity:string;cash:string;unrealized:string;exposure:string;compliance:{
@@ -66,9 +68,13 @@ export async function readTrade(user:Identity,id:string) {
   const db=database();
   const trade=(await db.query<TradeRow>(tradeQuery+" WHERE i.client_id=$1",[id])).rows[0];
   if (!trade) return null;
-  const fills=(await db.query<{id:string;qty:string;price:string;filled_at:Date}>(`SELECT f.id,f.qty,f.price,f.filled_at FROM fills f
-    JOIN broker_orders b ON b.id=f.broker_order_id WHERE b.client_id=$1 ORDER BY f.filled_at,f.id`,[id])).rows;
-  return {...trade,fills};
+  const related=await db.query<TradeRow>(tradeQuery+`
+    WHERE i.client_id=(SELECT COALESCE(trade_id,client_id) FROM order_intents WHERE client_id=$1)
+      OR i.trade_id=(SELECT COALESCE(trade_id,client_id) FROM order_intents WHERE client_id=$1) ORDER BY i.created_at`,[id]);
+  const ids=related.rows.map(order=>order.id);
+  const fills=(await db.query<{id:string;side:string;qty:string;price:string;filled_at:Date}>(`SELECT f.id,f.side,f.qty,f.price,f.filled_at FROM fills f
+    JOIN broker_orders b ON b.id=f.broker_order_id WHERE b.client_id=ANY($1::text[]) ORDER BY f.filled_at,f.id`,[ids])).rows;
+  return {...trade,fills,orders:related.rows};
 }
 export async function overview(user:Identity) {
   if (!MAY_OPERATE(user.role)) throw new Error("Investment access denied");
@@ -107,21 +113,60 @@ export async function overview(user:Identity) {
 export async function readResearch(user:Identity) {
   if (!MAY_OPERATE(user.role)) throw new Error("Investment access denied");
   const db=database();
-  const [news,decisions,learning]=await Promise.all([
-    db.query<{headline:string;url:string;source:string;symbols:string[];analysis_status:string;published_at:Date}>(`
-      SELECT headline,url,source,symbols,analysis_status,published_at FROM news ORDER BY published_at DESC LIMIT 35`),
-    db.query<DecisionRow>("SELECT id,symbol,accepted,reason,decided_at,evidence FROM decisions ORDER BY decided_at DESC LIMIT 35"),
-    db.query<{source:string;credibility:string;utility:string;samples:number;aligned:boolean;evaluated_at:Date}>(`
-      SELECT source,credibility,utility,samples,aligned,evaluated_at FROM source_learning ORDER BY evaluated_at DESC LIMIT 35`),
+  const [news,decisions,learning,catalysts]=await Promise.all([
+    db.query<{id:string;headline:string;url:string;source:string;symbols:string[];analysis_status:string;published_at:Date;category:string|null;confidence:number|null}>(`
+      SELECT n.id,n.headline,n.url,n.source,n.symbols,n.analysis_status,n.published_at,
+        s.detail->>'category' category,(s.detail->>'confidence')::int confidence FROM news n
+      LEFT JOIN LATERAL (SELECT detail FROM signals WHERE news_id=n.id AND content_hash=n.content_hash ORDER BY created_at DESC LIMIT 1) s ON true
+      WHERE NOT EXISTS (SELECT 1 FROM news newer WHERE newer.id=n.id AND newer.observed_at>n.observed_at)
+      ORDER BY n.published_at DESC LIMIT 150`),
+    db.query<DecisionRow>("SELECT id,symbol,accepted,reason,decided_at,evidence FROM decisions ORDER BY decided_at DESC LIMIT 80"),
+    db.query<{source:string;credibility:string;utility:string;samples:number;aligned:boolean;evaluated_at:Date;detail:{evidence:string;outcome:string};source_pnl:string;history:number[]}>(`
+      WITH ranked AS (
+        SELECT l.*,row_number() OVER(PARTITION BY source ORDER BY evaluated_at DESC,trade_id DESC) r
+        FROM source_learning l
+      )
+      SELECT source,credibility,utility,samples,aligned,evaluated_at,detail,
+        (SELECT sum(pnl) FROM outcomes o WHERE o.source=ranked.source) source_pnl,
+        ARRAY(SELECT sample.credibility::float FROM
+          (SELECT l.credibility,l.evaluated_at,l.trade_id FROM source_learning l WHERE l.source=ranked.source
+            ORDER BY l.evaluated_at DESC,l.trade_id DESC LIMIT 6) sample
+          ORDER BY sample.evaluated_at,sample.trade_id) history
+      FROM ranked WHERE r=1 ORDER BY credibility DESC,source`),
+    db.query<{category:string;n:string;pnl:string;aligned:string}>(`
+      SELECT s.detail->>'category' category,count(*) n,sum(o.pnl) pnl,
+        count(*) FILTER (WHERE o.pnl>0) aligned FROM outcomes o JOIN order_intents i ON o.trade_id=i.client_id
+      JOIN signals s ON s.id=i.signal_id GROUP BY 1 ORDER BY n DESC,category`),
   ]);
-  return {news:news.rows,decisions:decisions.rows,learning:learning.rows};
+  return {news:news.rows,decisions:decisions.rows,learning:learning.rows,catalysts:catalysts.rows};
 }
+
 export async function readRisk(user:Identity) {
   if (!MAY_OPERATE(user.role)) throw new Error("Investment access denied");
-  return (await database().query<{id:string;effective_at:Date;settings:Record<string,string|number|boolean>;origin:string}>(`
-    SELECT id,effective_at,settings,CASE WHEN origin LIKE 'gmail:%' THEN 'Authenticated email' WHEN origin LIKE 'dashboard:%' THEN 'Super Admin' ELSE origin END origin
-    FROM policy_versions ORDER BY id DESC LIMIT 30`)).rows;
+  const db=database();
+  const [versions,book,positions,orders,blocked,uncertain]=await Promise.all([
+    db.query<{id:string;effective_at:Date;settings:Record<string,string|number|boolean>;prior:Record<string,string|number|boolean>|null;origin:string}>(`
+      SELECT id,effective_at,settings,lag(settings) OVER (ORDER BY id) prior,
+        CASE WHEN origin LIKE 'gmail:%' THEN 'Authenticated email' WHEN origin LIKE 'dashboard:%' THEN 'Super Admin' ELSE origin END origin
+      FROM policy_versions ORDER BY id DESC LIMIT 30`),
+    db.query<Snapshot>("SELECT recorded_at,equity,cash,unrealized,exposure,compliance FROM snapshots ORDER BY recorded_at DESC LIMIT 1"),
+    db.query<PositionRow>(`SELECT symbol,qty,raw->>'market_value' market_value,raw->>'unrealized_pl' unrealized,observed_at FROM broker_positions`),
+    db.query<{raw:Order}>(`
+      SELECT raw FROM broker_orders WHERE state NOT IN ('filled','canceled','expired','rejected')`),
+    db.query<DecisionRow>("SELECT id,symbol,accepted,reason,decided_at,evidence FROM decisions WHERE NOT accepted ORDER BY decided_at DESC LIMIT 30"),
+    db.query<{n:string}>("SELECT count(*) n FROM order_intents WHERE side='buy' AND state='unknown'"),
+  ]);
+  const snapshot=book.rows[0]??null;
+  const active=policySchema.safeParse(versions.rows[0]?.settings);
+  const reserve=snapshot && active.success ? Number(snapshot.equity)*active.data.reservePct/100 : null;
+  const pending=Number(uncertain.rows[0].n)>0?null:pendingBuys(orders.rows.map(order=>order.raw));
+  const groups=new Map<string,{symbol:string;market:number;reserved:number|null}>();
+  for (const position of positions.rows) groups.set(position.symbol,{symbol:position.symbol,market:Number(position.market_value),reserved:pending?.get(position.symbol)??(pending?0:null)});
+  for (const [symbol,reserved] of pending??[]) if (!groups.has(symbol)) groups.set(symbol,{symbol,market:0,reserved});
+  return {versions:versions.rows,snapshot,reserve,blocked:blocked.rows,groups:[...groups.values()],
+    pending:pending?[...pending.values()].reduce((sum,amount)=>sum+amount,0):null};
 }
+
 export async function readLedger(user:Identity) {
   if (!MAY_OPERATE(user.role)) throw new Error("Investment access denied");
   const db=database();
@@ -143,19 +188,27 @@ export function dailyModelCosts() {
 export async function readOperations(user:Identity) {
   if (!MAY_OPERATE(user.role)) throw new Error("Investment access denied");
   const db=database();
-  const [jobs,costs,sent,inbox,audit,mailbox]=await Promise.all([
+  const [jobs,costs,sent,inbox,audit,mailbox,history,workflow]=await Promise.all([
     db.query<Job>(`SELECT DISTINCT ON (name) name,status,started_at,finished_at,detail,
       max(finished_at) FILTER(WHERE status='ok') OVER(PARTITION BY name) last_success,
       count(*) FILTER(WHERE status='failed') OVER(PARTITION BY name) failures
       FROM job_runs ORDER BY name,started_at DESC`),
     dailyModelCosts(),
-    db.query<{id:string;status:string;subject:string;updated_at:Date}>(`
-      SELECT id,status,subject,updated_at FROM outgoing_mail ORDER BY updated_at DESC LIMIT 30`),
-    user.role==="investment" ? db.query<{id:string;subject:string;status:string;received_at:Date;reason:string}>(`
-      SELECT id,subject,status,received_at,reason FROM incoming_mail ORDER BY received_at DESC LIMIT 30`) : null,
+    db.query<{id:string;status:string;subject:string;updated_at:Date;report_body:string|null}>(`
+      SELECT id,status,subject,updated_at,CASE WHEN id LIKE 'daily:%' THEN plain END report_body
+      FROM outgoing_mail ORDER BY updated_at DESC LIMIT 30`),
+    user.role==="investment" ? db.query<{id:string;subject:string;status:string;received_at:Date;reason:string;verified:boolean;version:string|null}>(`
+      SELECT m.id,m.subject,m.status,m.received_at,m.reason,(m.fingerprint IS NOT NULL OR m.status='duplicate') verified,p.id version
+      FROM incoming_mail m LEFT JOIN policy_versions p ON p.origin='gmail:'||m.id ORDER BY m.received_at DESC LIMIT 30`) : null,
     db.query<{id:string;kind:string;created_at:Date}>(`SELECT id,kind,created_at FROM audit_events ORDER BY id DESC LIMIT 25`),
     db.query<{connected_at:Date;refreshed_at:Date|null}>(`SELECT connected_at,refreshed_at FROM oauth_tokens WHERE mailbox=$1`,
       [process.env.OPERATIONAL_GMAIL_ADDRESS?.trim().toLowerCase()??""]),
+    db.query<Pick<Job,"name"|"status"|"started_at"|"finished_at"|"detail">>(`
+      SELECT name,status,started_at,finished_at,detail FROM job_runs
+      WHERE name IN ('scheduler','trading','news','report','inbox') ORDER BY started_at DESC LIMIT 32`),
+    db.query<{news:string;signals:string;decisions:string;orders:string;fills:string}>(`SELECT
+      (SELECT count(*) FROM news) news,(SELECT count(*) FROM signals) signals,(SELECT count(*) FROM decisions) decisions,
+      (SELECT count(*) FROM order_intents) orders,(SELECT count(*) FROM fills) fills`),
   ]);
   const envReadiness=[
     {provider:"Neon PostgreSQL",set:Boolean(databaseConnectionString())},
@@ -165,6 +218,6 @@ export async function readOperations(user:Identity) {
     {provider:"Google Gmail",set:hasMailboxCredentials()},
     {provider:"Scheduler token",set:(process.env.CRON_SECRET?.length??0)>=32},
   ];
-  return {jobs:jobs.rows,costs:costs.rows,sent:sent.rows,inbox:inbox?.rows??null,audit:audit.rows,
+  return {jobs:jobs.rows,history:history.rows,workflow:workflow.rows[0],costs:costs.rows,sent:sent.rows,inbox:inbox?.rows??null,audit:audit.rows,
     envReadiness,mailbox:mailbox.rows[0]??null,delivery:mailEnabled(),infrastructure:process.env.INFRASTRUCTURE_USD_PER_DAY?.trim()||null};
 }

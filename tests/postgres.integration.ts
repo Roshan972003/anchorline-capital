@@ -7,6 +7,7 @@ import { tradingTick } from "../lib/trading";
 import { pollInbox, sendOnce, seal } from "../lib/gmail";
 import { dailyReport } from "../lib/report";
 import { heartbeat } from "../lib/schedule";
+import { refreshExecutiveBrief } from "../lib/executive-brief";
 import { publicAssessment } from "../lib/assessment";
 import { parsePolicyForm, saveDashboardPolicy } from "../lib/dashboard-policy";
 import { readFamily, readOperations, readOwner, overview } from "../lib/dashboard";
@@ -277,7 +278,7 @@ test("daily report uses the broker calendar, measured fills and the controlled G
   process.env.EMAIL_DELIVERY_ENABLED="false";
 });
 
-test("the public assessment projects broker facts and excludes private users, allocations and mail",async()=>{
+test("the public assessment projects broker facts and excludes private users, allocations and mail",async t=>{
   const [investment,owner,family]=await Promise.all([
     publicAssessment("investment"),publicAssessment("owner"),publicAssessment("family"),
   ]);
@@ -297,6 +298,31 @@ test("the public assessment projects broker facts and excludes private users, al
   for (const privateField of ["dedicated@example.com","controlled@example.com","Small Family","gmail-daily","cash reserve = 35%","paper-fixture"]) {
     assert.ok(!serialized.includes(privateField));
   }
+
+  const priorModel=process.env.GEMINI_MODEL;
+  const priorSecret=process.env.GEMINI_API_KEY;
+  process.env.GEMINI_MODEL="gemini-3.5-flash-lite";
+  process.env.GEMINI_API_KEY="fixture";
+  t.after(()=>{
+    if (priorModel===undefined) delete process.env.GEMINI_MODEL;
+    else process.env.GEMINI_MODEL=priorModel;
+    if (priorSecret===undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY=priorSecret;
+  });
+  let calls=0;
+  t.mock.method(globalThis,"fetch",async (input:URL|string,init?:RequestInit)=>{
+    assert.equal(new URL(input).hostname,"generativelanguage.googleapis.com");
+    const request=JSON.parse(String(init?.body));
+    assert.equal(JSON.parse(request.contents[0].parts[0].text).equity,99950);
+    calls++;
+    return Response.json({candidates:[{content:{parts:[{text:'{"focus":"activity"}'}]}}]});
+  });
+  const run=()=>lockedJob("executive-test",99005,connection=>refreshExecutiveBrief(connection,time));
+  assert.equal((await run()).status,"ok");
+  assert.equal((await run()).status,"ok");
+  assert.equal((await publicAssessment("owner")).brief?.focus,"activity");
+  assert.equal((await publicAssessment("investment")).brief,null);
+  assert.equal(calls,1);
 });
 
 test("the dashboard policy is bounded, immutable and version-fenced",async()=>{
