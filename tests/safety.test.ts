@@ -10,7 +10,7 @@ import { FACULTY, authorizedCron, sessionDate } from "../lib/config";
 import { PAPER_ORIGIN, PaperBroker, type Account, type Order, type Position, type Session } from "../lib/alpaca";
 import { exposure, exitReason, holdingDeadline, pendingBuys, policySchema, sessionTime, sizeEntry, tradingWindow } from "../lib/risk";
 import { companyMatches, evidenceURL, preliminary, supportsEntry, usageCost, verifyClaim, type Evidence, type Interpretation } from "../lib/evidence";
-import { gmailMetadata, inspectMail, messageMime, policyFromMail, refreshAccess, seal, unseal } from "../lib/gmail";
+import { gmailMetadata, inspectMail, messageMime, policyFromMail, refreshAccess, seal, sendControlledReportTest, unseal } from "../lib/gmail";
 import { aggregateFills, brokerClientId, canAttemptExit, learningScore } from "../lib/trading";
 import { MAY_OPERATE, ownFamily } from "../lib/auth";
 import { reportWindow } from "../lib/report";
@@ -242,6 +242,7 @@ test("managed scheduler signatures are bound to the configured endpoint, body an
   const request=(text=body)=>new Request(url,{method:"POST",body:text,headers:{"upstash-signature":token}});
   const options={secret:undefined,currentKey,nextKey,origin};
   assert.deepEqual(await schedulerIdentity(request(),options),{source:"qstash",messageId:"test-delivery-01"});
+  assert.equal(await schedulerIdentity(request(),options,"/api/cron/validate"),null);
   assert.equal(await schedulerIdentity(request("changed"),options),null);
   assert.equal(await schedulerIdentity(request(),{...options,origin:"https://elsewhere.example.invalid"}),null);
   assert.equal(await schedulerIdentity(request(),{...options,currentKey:"untrusted local test key"}),null);
@@ -283,4 +284,17 @@ test("provider checks use read-only requests and return no credentials or accoun
   assert.equal(checks.find(check=>check.provider==="Alpaca Paper")?.state,"verified");
   assert.equal(checks.find(check=>check.provider==="Gemini")?.state,"verified");
   assert.doesNotMatch(JSON.stringify(checks),/fixture-(?:private-account|paper-secret|gemini-key)/);
+});
+
+test("controlled validation checks the test recipient before loading Gmail credentials",async t=>{
+  const prior=process.env.REPORT_TEST_RECIPIENT;
+  t.after(()=>{
+    if (prior===undefined) delete process.env.REPORT_TEST_RECIPIENT;
+    else process.env.REPORT_TEST_RECIPIENT=prior;
+  });
+  const db={query:async()=>assert.fail("No Gmail or database access should occur")};
+  delete process.env.REPORT_TEST_RECIPIENT;
+  await assert.rejects(sendControlledReportTest(db as never,now),/distinct controlled/);
+  process.env.REPORT_TEST_RECIPIENT=FACULTY.toUpperCase();
+  await assert.rejects(sendControlledReportTest(db as never,now),/distinct controlled/);
 });

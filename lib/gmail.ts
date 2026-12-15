@@ -235,12 +235,32 @@ export function messageMime({mailbox,recipient,subject,plain,html,id,reply}:{
     wrap64(html??`<pre style="white-space:pre-wrap">${escapeHTML(plain)}</pre>`),`--${boundary}--`,""];
   return {messageId,raw:Buffer.from(lines.join("\r\n")).toString("base64url")};
 }
-export async function sendOnce(db:DB,auth:{access:string;mailbox:string},mail:{
-  id:string;recipient:string;subject:string;plain:string;html?:string;reply?:string}) {
+type OutboundMail={id:string;recipient:string;subject:string;plain:string;html?:string;reply?:string};
+type MailSender={access:string;mailbox:string};
+
+export async function sendOnce(db:DB,auth:MailSender,mail:OutboundMail) {
   if (!mailEnabled()) return "disabled";
   const test=process.env.REPORT_TEST_RECIPIENT?.trim().toLowerCase();
   if (mail.recipient!==FACULTY && mail.recipient!==test) throw new Error("Mail recipient outside allowed configuration");
   if (test && mail.recipient!==test) return "test-recipient-only";
+  return deliverOnce(db,auth,mail);
+}
+
+export async function sendControlledReportTest(db:DB,now:Date) {
+  const recipient=process.env.REPORT_TEST_RECIPIENT?.trim().toLowerCase();
+  if (!recipient || !FACULTY || recipient===FACULTY || !emailPattern.test(recipient)) {
+    throw new ServiceError("Gmail",400,"a distinct controlled report test recipient is required");
+  }
+  const auth=await mailboxAccess(db);
+  const mailbox=await profile(auth.access);
+  if (mailbox.emailAddress.toLowerCase()!==auth.mailbox) throw new ServiceError("Gmail",403,"wrong operational mailbox");
+  const delivery=await deliverOnce(db,auth,{id:"validation:report:"+sessionDate(now),recipient,
+    subject:"Anchorline Capital controlled delivery test",
+    plain:"This controlled test verifies Gmail access and report delivery. It is not a trading report."});
+  return {refreshVerified:true,mailboxVerified:true,delivery};
+}
+
+async function deliverOnce(db:DB,auth:MailSender,mail:OutboundMail) {
   const mime=messageMime({...auth,...mail});
   await db.query(`INSERT INTO outgoing_mail(id,recipient,subject,plain,status,reply_to)
     VALUES ($1,$2,$3,$4,'queued',$5) ON CONFLICT DO NOTHING`,

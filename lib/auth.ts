@@ -67,7 +67,8 @@ export async function startOAuth(purpose:Purpose) {
   const authorization=new URL("https://accounts.google.com/o/oauth2/v2/auth");
   authorization.search=new URLSearchParams({client_id,redirect_uri,scope,nonce,state,
     response_type:"code",code_challenge:challenge,code_challenge_method:"S256",prompt:purpose==="gmail"?"consent":"select_account",
-    ...(purpose==="gmail"?{access_type:"offline",login_hint:requireEnv("OPERATIONAL_GMAIL_ADDRESS")}:{})}).toString();
+    ...(purpose==="gmail"?{access_type:"offline",login_hint:requireEnv("OPERATIONAL_GMAIL_ADDRESS")}:
+      process.env.SUPER_ADMIN_EMAIL?{login_hint:process.env.SUPER_ADMIN_EMAIL}:{})}).toString();
   const response=NextResponse.redirect(authorization);
   response.cookies.set(stateCookie(purpose),await token({state,nonce,verifier,actor:user?.email??""},`oauth-${purpose}`,"10m"),cookieSettings(600));
   return response;
@@ -115,10 +116,11 @@ export async function finishOAuth(purpose:Purpose, request:Request,
       return new NextResponse("Google identity verification failed",{status:403});
     }
     const email=verified.email.toLowerCase();
-    const allowed=(await database().query("SELECT 1 FROM dashboard_users WHERE email=$1",[email])).rowCount;
+    const allowed=(await database().query<{role:Role}>("SELECT role FROM dashboard_users WHERE email=$1",[email])).rows[0];
     if (!allowed) return new NextResponse("Ask the project owner to grant dashboard access for this Google account.",{status:403});
     response=NextResponse.redirect(new URL("/console",appOrigin()));
     response.cookies.set(SESSION_COOKIE,await token({email},audience,"8h"),cookieSettings(8*3600));
+    await audit(database(),"dashboard.signed_in",{role:allowed.role}).catch(()=>{});
   }
   response.cookies.set(stateCookie(purpose),"",cookieSettings(0));
   return response;
