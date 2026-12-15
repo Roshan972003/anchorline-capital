@@ -22,7 +22,7 @@ const time=new Date("2026-12-15T15:00:00Z");
 const session={date:"2026-12-15",open:"09:30",close:"16:00"};
 const nowISO=()=>new Date().toISOString();
 const publisherQuote="Northstar wins a major battery contract to supply a US manufacturer.";
-const fixtureURL="https://www.benzinga.com/story";
+const fixtureURL="https://www.globenewswire.com/news-release/fixture.html";
 
 before(async()=>{
   const existing=await db.query("SELECT to_regclass('public.snapshots') AS present");
@@ -74,8 +74,9 @@ test("news to learning lifecycle verifies publisher evidence, reconciles a lost 
     const path=url.pathname;
     if (path==="/v1beta1/news") return Response.json({news:[{id:42,
       headline:"Northstar secures battery contract",summary:"The firm announced a contract for batteries.",
-      content:"",created_at:new Date(+time-60_000).toISOString(),source:"benzinga",url:fixtureURL,symbols:["TEST"]}]});
-    if (url.href===fixtureURL) return new Response(`<article><p>${publisherQuote}</p></article>`,
+      content:"",created_at:new Date(+time-60_000).toISOString(),source:"globenewswire",url:fixtureURL,symbols:["TEST"]}]});
+    if (url.href===fixtureURL) return new Response(null,{status:503});
+    if (url.href===fixtureURL.replace("www.","rss.")) return new Response(`<article><p>${publisherQuote}</p></article>`,
       {headers:{"content-type":"text/html"}});
     if (url.hostname==="generativelanguage.googleapis.com") {
       const request=JSON.parse(String(init?.body));
@@ -267,7 +268,7 @@ test("daily report uses the broker calendar, measured fills and the controlled G
   assert.equal(row.status,"sent");
   assert.match(row.plain,/Realized P&L from matched fills: -\$50\.00/);
   assert.match(row.plain,/Completed round trips: 1 \/ 20/);
-  assert.match(row.plain,/https:\/\/www\.benzinga\.com\/story/);
+  assert.ok(row.plain.includes(fixtureURL));
   const operations=await readOperations({email:"investment@example.invalid",role:"investment",family_id:null});
   assert.ok(operations.mailbox?.refreshed_at);
   assert.ok(operations.sent.some(mail=>mail.status==="sent"));

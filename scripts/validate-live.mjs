@@ -2,7 +2,7 @@ import { Client } from "@upstash/qstash";
 import pg from "pg";
 
 const operation=process.argv[2];
-if (!["market","sec","mail","quotes","evidence"].includes(operation)) throw new Error("Specify market, sec, mail, quotes or evidence");
+if (!["market","sec","mail","quotes","evidence","report-preview"].includes(operation)) throw new Error("Specify market, sec, mail, quotes, evidence or report-preview");
 if (process.env.PAPER_EXECUTION_ENABLED!=="false" || process.env.EMAIL_DELIVERY_ENABLED!=="false") {
   throw new Error("Disable paper execution and ordinary email delivery during validation");
 }

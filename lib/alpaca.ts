@@ -53,6 +53,10 @@ export class PaperBroker {
   snapshots = (symbols: string[]) => this.request<Record<string,MarketSnapshot>>(DATA_ORIGIN,"/v2/stocks/snapshots",{
     symbols:symbols.join(","),feed:process.env.ALPACA_DATA_FEED || "iex",
   });
+  historicalQuotes = (symbol:string,start:string,end:string) =>
+    this.request<{quotes:Record<string,Quote[]>}>(DATA_ORIGIN,"/v2/stocks/quotes",{
+      symbols:symbol,start,end,limit:"50",sort:"desc",feed:process.env.ALPACA_DATA_FEED || "iex",
+    });
   news = (start: string, token?: string) => this.request<{news:NewsArticle[]|null; next_page_token?:string}>(
     DATA_ORIGIN,"/v1beta1/news",{start,limit:"50",sort:"desc",include_content:"true",exclude_contentless:"true",...(token ? {page_token:token} : {})},
   );

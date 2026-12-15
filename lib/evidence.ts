@@ -25,47 +25,69 @@ export function evidenceURL(raw: string) {
   try {
     const url = new URL(raw);
     if (url.protocol !== "https:" || url.port || url.username || url.password ||
-       !publishers.some(domain => url.hostname === domain || url.hostname === "www."+domain)) return null;
+       !(publishers.some(domain => url.hostname === domain || url.hostname === "www."+domain) ||
+         (url.hostname==="rss.globenewswire.com" && url.pathname.startsWith("/news-release/")))) return null;
     return url;
   } catch { return null; }
 }
-export async function publicEvidence(raw: string) {
-  let url = evidenceURL(raw);
-  if (!url) return null;
+type PublisherRead = {text:string;unavailable?:never} | {text:null;unavailable:string};
+
+async function fetchPublisherArticle(start:URL):Promise<PublisherRead> {
+  let url=start;
   for (let attempt=0; attempt<3; attempt++) {
     try {
-      const response: Response = await fetch(url,{cache:"no-store",redirect:"manual",signal:AbortSignal.timeout(4000),
-        headers: url.hostname.endsWith("sec.gov") ? {"User-Agent":requireEnv("SEC_USER_AGENT")} : {}});
+      const headers:Record<string,string>={Accept:"text/html"};
+      if (url.hostname.endsWith("sec.gov")) headers["User-Agent"]=requireEnv("SEC_USER_AGENT");
+      const response=await fetch(url,{cache:"no-store",redirect:"manual",signal:AbortSignal.timeout(4000),headers});
       if (response.status >= 300 && response.status < 400) {
         const location = response.headers.get("location");
         await response.body?.cancel();
-        url = location ? evidenceURL(new URL(location,url).href) : null;
-        if (!url) return null;
+        const next=location ? evidenceURL(new URL(location,url).href) : null;
+        if (!next) return {text:null,unavailable:"redirect"};
+        url=next;
         continue;
       }
       if (!response.ok || !response.headers.get("content-type")?.includes("text/html") || !response.body) {
         await response.body?.cancel();
-        return null;
+        return {text:null,unavailable:response.ok?"content_type":`http_${response.status}`};
       }
-      const reader = response.body.getReader();
-      const chunks: Buffer[] = [];
-      let length = 0;
+      const reader=response.body.getReader();
+      const chunks:Buffer[]=[];
+      let length=0;
       try {
         while (length < 850_000) {
-          const data = await reader.read();
+          const data=await reader.read();
           if (data.done) break;
-          chunks.push(Buffer.from(data.value));
-          length += data.value.length;
+          const chunk=Buffer.from(data.value.subarray(0,850_000-length));
+          chunks.push(chunk);
+          length+=chunk.length;
         }
       } finally {
-        await reader.cancel().catch(() => {});
+        await reader.cancel().catch(()=>{});
       }
-      const html = Buffer.concat(chunks);
-      if (html.length > 1_000_000) return null;
-      return htmlText(html.toString("utf8"));
-    } catch { return null; }
+      const visible=htmlText(Buffer.concat(chunks).toString("utf8"));
+      return visible ? {text:visible} : {text:null,unavailable:"empty"};
+    } catch {
+      return {text:null,unavailable:"connection"};
+    }
   }
-  return null;
+  return {text:null,unavailable:"redirect"};
+}
+
+async function publisherArticle(raw:string):Promise<PublisherRead> {
+  const url=evidenceURL(raw);
+  if (!url) return {text:null,unavailable:"url"};
+  const result=await fetchPublisherArticle(url);
+  if (!result.text && ["www.globenewswire.com","globenewswire.com"].includes(url.hostname) &&
+      url.pathname.startsWith("/news-release/")) {
+    const officialCopy=new URL(url.pathname,"https://rss.globenewswire.com");
+    return fetchPublisherArticle(officialCopy);
+  }
+  return result;
+}
+
+export async function publicEvidence(raw:string) {
+  return (await publisherArticle(raw)).text;
 }
 
 const categories = ["earnings","guidance","contract","regulatory","m&a","operations","macro","other"] as const;
@@ -79,7 +101,7 @@ const catalystTopics = [
 const hasCatalyst = (value:string) => catalystTopics.some(topic=>topic.test(value));
 const bullishFact = /\b(beat[s]?|ahead of|above expectations|exceeds?|rais(e[sd]?|ing)|increas(e[sd]?|ing)|record revenue|wins?|award(ed|s)?|secured?|select(ed|s)|approv(ed|al)|clear(ed|ance)|to be acquired|bought)\b/i;
 const tentativeOrContrary = /\b(rumou?rs?|could|may|might|denied|not|reject(ed|s|ion)?|miss(ed|es)?|cut(s)?|lower(s|ed)?|withdraw(n|s)?|fraud|investigat(e|ion))\b/i;
-export type Evidence = {id:string;content_hash:string;source:string;headline:string;body:string;url:string;published_at:Date;symbols:string[];metadata:{company?:string}};
+export type Evidence = {analysis_status?:string;id:string;content_hash:string;source:string;headline:string;body:string;url:string;published_at:Date;symbols:string[];metadata:{company?:string}};
 const interpretation = z.strictObject({
   id:z.string(), symbol:z.string(), company:z.string().min(2).max(150), excerpt:z.string().min(24).max(320),
   summary:z.string().min(12).max(480), category:z.enum(categories), direction:z.enum(["up","down","uncertain"]),
@@ -271,11 +293,12 @@ async function gemini(db:DB, items: {item:Evidence;publisherText:string}[]) {
   }
 }
 export async function analyzeNews(db:DB, now:Date) {
-  await db.query("UPDATE news SET analysis_status='stale' WHERE analysis_status='pending' AND published_at < $1",
+  await db.query("UPDATE news SET analysis_status='stale' WHERE analysis_status IN ('pending','publisher_retry') AND published_at < $1",
     [new Date(+now-30*60*60_000)]);
-  const pending = await db.query<Evidence>(`SELECT DISTINCT ON (id) * FROM news WHERE analysis_status='pending' AND published_at <= $1
+  const pending = await db.query<Evidence>(`SELECT DISTINCT ON (id) * FROM news WHERE analysis_status IN ('pending','publisher_retry') AND published_at <= $1
     ORDER BY id,observed_at DESC,published_at DESC,content_hash DESC`,[now]);
-  const recent = pending.rows.sort((a,b)=>+b.published_at-+a.published_at).slice(0,40);
+  const recent = pending.rows.sort((a,b)=>Number(a.analysis_status==="publisher_retry")-
+    Number(b.analysis_status==="publisher_retry") || +b.published_at-+a.published_at).slice(0,40);
   const eligible = recent.filter(item => preliminary(item,now)).slice(0,6);
   const filtered = recent.filter(item => !preliminary(item,now));
   for (const item of filtered) {
@@ -283,18 +306,29 @@ export async function analyzeNews(db:DB, now:Date) {
   }
   if (!eligible.length) return {analyzed:0,verified:0,filtered:filtered.length};
 
-  const pages = await Promise.all(eligible.map(item => publicEvidence(item.url)));
-  const available = eligible.flatMap((item,index)=>pages[index] ? [{item,publisherText:pages[index]}] : []);
+  const pages = await Promise.all(eligible.map(item => publisherArticle(item.url)));
+  const available = eligible.flatMap((item,index)=>{
+    const page=pages[index].text;
+    return page ? [{item,publisherText:page}] : [];
+  });
+  const publisherUnavailable:Record<string,number>={};
+  for (const page of pages) {
+    if (page.unavailable) publisherUnavailable[page.unavailable]=(publisherUnavailable[page.unavailable]??0)+1;
+  }
   const claims = available.length ? await gemini(db,available) : [];
   let verified = 0;
   for (const [index,item] of eligible.entries()) {
     const matching = claims.filter(claim=>claim.id===item.id);
     const claim = matching.length === 1 ? matching[0] : undefined;
-    const valid = claim && verifyClaim(item,claim,pages[index],now);
+    const valid = claim && verifyClaim(item,claim,pages[index].text,now);
     const tradable = valid && supportsEntry(claim);
     const id = sha(item.id+":"+item.content_hash+":"+item.symbols[0]);
-    const reason = !pages[index] ? "Public article could not be verified" : !valid ? "No supported company-specific claim" :
+    const reason = !pages[index].text ? "Public article could not be verified" : !valid ? "No supported company-specific claim" :
       !tradable ? "Verified excerpt does not support a long entry" : "Verified catalyst";
+    if (!pages[index].text && item.analysis_status!=="publisher_retry") {
+      await db.query("UPDATE news SET analysis_status='publisher_retry' WHERE id=$1 AND content_hash=$2",[item.id,item.content_hash]);
+      continue;
+    }
     await transaction(db,async () => {
       if (valid) {
         const latest = (await db.query<{credibility:string;utility:string}>(`SELECT credibility,utility FROM source_learning
@@ -311,8 +345,8 @@ export async function analyzeNews(db:DB, now:Date) {
         VALUES ($1,$2,false,$3,$4,$5) ON CONFLICT DO NOTHING`,
       [valid?id:null,item.symbols[0],reason,JSON.stringify({headline:item.headline,url:item.url}),"verify:"+id]);
       await db.query("UPDATE news SET analysis_status=$3 WHERE id=$1 AND content_hash=$2",[item.id,item.content_hash,tradable?"candidate":"abstained"]);
-      await db.query("UPDATE news SET analysis_status='superseded' WHERE id=$1 AND content_hash<>$2 AND observed_at < (SELECT observed_at FROM news WHERE id=$1 AND content_hash=$2) AND analysis_status IN ('candidate','pending')",[item.id,item.content_hash]);
+      await db.query("UPDATE news SET analysis_status='superseded' WHERE id=$1 AND content_hash<>$2 AND observed_at < (SELECT observed_at FROM news WHERE id=$1 AND content_hash=$2) AND analysis_status IN ('candidate','pending','publisher_retry')",[item.id,item.content_hash]);
     });
   }
-  return {analyzed:available.length,verified,filtered:filtered.length,unavailable:eligible.length-available.length};
+  return {analyzed:available.length,verified,filtered:filtered.length,publisherUnavailable};
 }
