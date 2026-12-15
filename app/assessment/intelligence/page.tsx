@@ -15,7 +15,7 @@ export default async function Intelligence() {
     <header className="page-head persona-heading"><div><div className="section-label">Evidence, learning and operations</div>
       <h1>Signal intelligence</h1><p>Every decision with its source, what the system has learned about each publisher, and how it is being run. Persisted records only.</p></div></header>
     {!data?<p className="empty" role="status">Intelligence records are temporarily unavailable.</p>:<>
-    <section className="panel"><header className="panel-head"><h2>Discovery coverage</h2><span className="subtle">Since pilot start · Alpaca News and SEC EDGAR</span></header>
+    <section id="discovery" className="panel"><header className="panel-head"><h2>Discovery coverage</h2><span className="subtle">Since pilot start · Alpaca News and SEC EDGAR</span></header>
       {data.coverage&&<div className="stats">
         <div className="stat"><span>Articles ingested</span><strong>{data.coverage.ingested}</strong><small>{data.coverage.symbols} unique symbols</small></div>
         <div className="stat"><span>Reached evidence review</span><strong>{Number(data.coverage.ingested)?`${Math.round(100*data.coverage.statuses.filter(x=>["abstained","candidate"].includes(x.status)).reduce((n,x)=>n+Number(x.count),0)/Number(data.coverage.ingested))}%`:"—"}</strong><small>Share of articles past the pre-filter</small></div>
@@ -35,7 +35,7 @@ export default async function Intelligence() {
             time.format(d.decided_at)]};})}/>
     </section>
     <div className="split equal">
-      <section className="panel"><header className="panel-head"><h2>Source credibility learning</h2><span className="subtle">Updated only from closed trades</span></header>
+      <section id="learning" className="panel"><header className="panel-head"><h2>Source credibility learning</h2><span className="subtle">Updated only from closed trades</span></header>
         {data.sources.length?<div className="score">{data.sources.map(s=><div key={s.source}><span>{s.source} · {s.trades} closed {Number(s.trades)===1?"trade":"trades"}</span>
           <strong>{(Number(s.credibility)*100).toFixed(0)}% credibility</strong></div>)}</div>
           :<p className="empty">No source has been scored yet. Credibility updates after the first completed round trip, not before.</p>}</section>
@@ -53,9 +53,9 @@ export default async function Intelligence() {
       <section className="panel"><header className="panel-head"><h2>Email intelligence</h2><span className="subtle">Aggregate only</span></header>
         {data.mail.length?<div className="score">{data.mail.map(m=><div key={m.status}><span>Inbound · {m.status}</span><strong>{m.count}</strong></div>)}</div>
           :<p className="empty">No inbound messages have matched the assignment scope yet. Senders and message text are never shown publicly.</p>}</section>
-      <section className="panel"><header className="panel-head"><h2>Autonomous operations</h2><span className="subtle">Last 24 hours</span></header>
+      <section id="operations" className="panel"><header className="panel-head"><h2>Autonomous operations</h2><span className="subtle">Last 24 hours</span></header>
         {data.jobs.length?<div className="score">{data.jobs.map(j=><div key={j.name}><span>{j.name} · last {j.last?time.format(j.last):"—"}</span>
-          <strong className={Number(j.failed)>0?"bad":"good"}>{j.ok} ok{Number(j.failed)>0?` · ${j.failed} failed`:""}</strong></div>)}</div>
+          <strong className={j.latest==="ok"?"good":"bad"}>{j.ok} ok{Number(j.failed)>0?` · ${j.failed} earlier ${Number(j.failed)===1?"failure":"failures"}`:""}</strong></div>)}</div>
           :<p className="empty">No scheduled runs recorded in the last 24 hours.</p>}</section>
     </div></>}
   </AssessmentShell>;

@@ -7,7 +7,7 @@ export type Intelligence = {
   sources:{source:string;samples:number;credibility:string;utility:string;trades:string}[];
   policies:{id:string;kind:string;effective_at:Date;settings:Record<string,unknown>}[];
   mail:{status:string;count:string}[];
-  jobs:{name:string;ok:string;failed:string;last:Date|null}[];
+  jobs:{name:string;ok:string;failed:string;last:Date|null;latest:string}[];
   coverage:{ingested:string;symbols:string;qualified:string;statuses:{status:string;count:string}[];reasons:{reason:string;count:string}[];blocked:string}|null;
   usage:{batches:string;input:string;output:string}|null;
 } | null;
@@ -25,7 +25,7 @@ export async function publicIntelligence():Promise<Intelligence> {
       db.query(`SELECT id::text,CASE WHEN origin='defaults' THEN 'Defaults' WHEN origin LIKE 'dashboard%' THEN 'Dashboard' ELSE 'Authenticated email' END kind,
         effective_at,settings FROM policy_versions ORDER BY effective_at DESC LIMIT 10`),
       db.query(`SELECT status,count(*) FROM incoming_mail GROUP BY 1 ORDER BY 2 DESC`),
-      db.query(`SELECT name,count(*) FILTER (WHERE status='ok') ok,count(*) FILTER (WHERE status NOT IN ('ok','running')) failed,max(finished_at) last
+      db.query(`SELECT name,count(*) FILTER (WHERE status='ok') ok,count(*) FILTER (WHERE status NOT IN ('ok','running')) failed,max(finished_at) last,(array_agg(status ORDER BY started_at DESC))[1] latest
         FROM job_runs WHERE started_at>now()-interval '24 hours' AND name NOT LIKE 'validation%' GROUP BY 1 ORDER BY 1`),
       db.query(`SELECT count(*) FILTER (WHERE success) batches,COALESCE(sum(input_tokens),0) input,COALESCE(sum(output_tokens),0) output FROM ai_usage`),
       db.query(`SELECT analysis_status status,count(*) FROM news WHERE observed_at>=$1 GROUP BY 1 ORDER BY 2 DESC`,[PILOT_FROM]),

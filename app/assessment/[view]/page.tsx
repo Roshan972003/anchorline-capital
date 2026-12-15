@@ -1,86 +1,163 @@
-import { ArrowUpRight, ShieldCheck } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Allocation } from "@/app/allocation";
-import { EquityChart } from "@/app/equity-chart";
-import { publicAssessment, type PublicAssessment } from "@/lib/assessment";
-import { IST } from "@/lib/config";
-import { evidenceURL } from "@/lib/evidence";
-import { briefKey, briefParagraphs } from "@/lib/portfolio-brief";
 import { FilterTable } from "@/app/console/filter-table";
+import { EquityChart } from "@/app/equity-chart";
+import { Donut, Ring } from "@/app/viz";
+import { publicAssessment, type PublicAssessment } from "@/lib/assessment";
+import { IST, PILOT_START, sessionDate } from "@/lib/config";
+import { evidenceURL } from "@/lib/evidence";
+import { publicIntelligence, type Intelligence } from "@/lib/intelligence";
+import { pilotTimeline } from "@/lib/pilot-assessment";
+import { briefKey, briefParagraphs } from "@/lib/portfolio-brief";
+import { sessionTime } from "@/lib/risk";
 import { AssessmentShell } from "../shell";
 
 export const dynamic="force-dynamic";
 const usd=new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits:2});
 const time=new Intl.DateTimeFormat("en-IN",{timeZone:IST,dateStyle:"medium",timeStyle:"short"});
+const clock=new Intl.DateTimeFormat("en-IN",{timeZone:IST,hour:"numeric",minute:"2-digit"});
 const nyTime=new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",hour:"numeric",minute:"2-digit"});
 const value=(raw:unknown)=>raw==null || !Number.isFinite(Number(raw))?"—":usd.format(Number(raw));
 const signed=(amount:number|null)=>amount===null?"—":amount>0?"+"+usd.format(amount):usd.format(amount);
 const percent=(amount:number|null)=>amount===null?"—":`${amount>0?"+":""}${amount.toFixed(2)}%`;
-const gainColor=(amount:number|null)=>amount===null || amount===0?"":amount>0?"good":"bad";
+const tone=(amount:number|null)=>amount===null || amount===0?"":amount>0?"good":"bad";
+const chipTone=(amount:number|null)=>amount===null || amount===0?"":amount>0?"up":"down";
 
-function Metric({label,amount,detail,style=""}:{label:string;amount:string;detail:string;style?:string}) {
-  return <div className="stat"><span>{label}</span><strong className={style}>{amount}</strong><small>{detail}</small></div>;
+function Panel({title,note,id,className="",children}:{title:string;note?:string;id?:string;className?:string;children:React.ReactNode}) {
+  return <section id={id} className={`panel ${className}`}><header className="panel-head"><h2>{title}</h2>{note&&<span className="subtle">{note}</span>}</header>{children}</section>;
 }
 
+function Strip({items}:{items:{label:string;amount:string;tone?:string;hint?:string}[]}) {
+  return <dl className="ac-strip">{items.map(item=><div key={item.label}><dt>{item.label}</dt><dd className={item.tone}>{item.amount}</dd>{item.hint&&<small>{item.hint}</small>}</div>)}</dl>;
+}
 
-function Curve({report,wealth=false}:{report:PublicAssessment;wealth?:boolean}) {
-  return <section className="panel equity-panel">
-    <header className="panel-head"><h2>{wealth?"Allocation performance":"Portfolio equity"}</h2><span className="subtle">Broker snapshots</span></header>
+function Equity({report,wealth=false,note}:{report:PublicAssessment;wealth?:boolean;note?:boolean}) {
+  const flat=report.fills.length===0 && Number(report.snapshot?.exposure??0)===0;
+  return <Panel title={wealth?"Performance":"Portfolio equity"} note="Broker snapshots" className="equity-panel">
     {report.series.length?<EquityChart series={report.series} variant={wealth?"wealth":"market"}/>:<div className="chart-empty">
-      {report.state==="unavailable"?"Portfolio data is temporarily unavailable.":"Awaiting the first broker observation."}
-    </div>}
-  </section>;
+      {report.state==="unavailable"?"Portfolio data is temporarily unavailable.":"Awaiting the first broker observation."}</div>}
+    {note!==false&&flat&&report.series.length>0&&<p className="chart-note">No position has been opened yet, so equity equals the starting cash. The line moves with the first broker fill.</p>}
+  </Panel>;
 }
 
-function Protection({report}:{report:PublicAssessment}) {
+function Allocation({report,title="Capital allocation"}:{report:PublicAssessment;title?:string}) {
+  const mix=report.allocation;
+  return <Panel title={title} note="Latest broker snapshot" className="alloc-panel">
+    {mix?<Donut center={value(mix.cash+mix.equities)} sub="Total" parts={[
+      {name:"Cash",value:mix.cash,color:"var(--gold)"},{name:"Equities",value:mix.equities,color:"var(--chart-ink)"}]}/>:<p className="empty">Allocation is unavailable.</p>}
+  </Panel>;
+}
+
+function Meter({label,amount,share,state}:{label:string;amount:string;share?:number;state?:"ok"|"bad"|"na"}) {
+  return <div className="meter"><div><span>{label}</span><b className={state==="ok"?"good":state==="bad"?"bad":""}>{amount}</b></div>
+    {share!==undefined&&<i><u style={{width:`${Math.max(1.5,Math.min(100,share))}%`}} className={state==="bad"?"bad":""}/></i>}</div>;
+}
+
+function Risk({report}:{report:PublicAssessment}) {
   const {snapshot,totals}=report;
-  const completed=snapshot?Number(totals?.completed??0):null;
-  const color=(fact:boolean|null|undefined)=>fact===true?"good":fact===false?"bad":"";
-  return <section className="panel protection-panel">
-    <header className="panel-head"><h2>Capital protection</h2><ShieldCheck size={18}/></header>
-    <div className="pilot-progress">
-      <strong>{completed??"—"}</strong><span> / 20 completed trades</span>
-      {completed!==null&&<progress max={20} value={Math.min(20,completed)} aria-label="Completed trades toward pilot target"/>}
+  const exposure=snapshot?Number(snapshot.exposure):null;
+  const state=(fact:boolean|null|undefined)=>fact===true?"ok":fact===false?"bad":"na";
+  return <Panel title="Risk monitor" note="Observed, not assumed" id="risk">
+    <div className="panel-body meters">
+      <Meter label="Largest position vs 10% cap" amount={exposure===null?"Unavailable":`${exposure.toFixed(2)}%`} share={exposure===null?undefined:exposure*10} state={exposure!==null&&exposure>10?"bad":"ok"}/>
+      <Meter label="Cash balance positive" amount={snapshot?.cash_positive===true?"Observed":snapshot?.cash_positive===false?"Breach":"Unavailable"} state={state(snapshot?.cash_positive)}/>
+      <Meter label="Minimum cash reserve" amount={snapshot?.reserve_met===true?"Met":snapshot?.reserve_met===false?"Breach":"Unavailable"} state={state(snapshot?.reserve_met)}/>
+      <Meter label="Drawdown from observed peak" amount={snapshot?.drawdown==null?"Unavailable":`${snapshot.drawdown.toFixed(2)}%`}/>
+      <Meter label="Holding-deadline exceptions" amount={snapshot?String(Number(totals?.breaches??0)+snapshot.overdue):"Unavailable"} state={snapshot&&Number(totals?.breaches??0)+snapshot.overdue>0?"bad":"ok"}/>
     </div>
-    <div className="score">
-      <div><span>Largest stock position</span><strong>{snapshot?`${Number(snapshot.exposure).toFixed(2)}% / 10%`:"Unavailable"}</strong></div>
-      <div><span>Positive cash</span><strong className={color(snapshot?.cash_positive)}>{snapshot?.cash_positive===true?"Observed":snapshot?.cash_positive===false?"Breach":"Unavailable"}</strong></div>
-      <div><span>Minimum reserve</span><strong className={color(snapshot?.reserve_met)}>{snapshot?.reserve_met===true?"Met":snapshot?.reserve_met===false?"Breach":"Unavailable"}</strong></div>
-      <div><span>Drawdown from observed peak</span><strong>{snapshot?.drawdown==null?"Unavailable":`${snapshot.drawdown.toFixed(2)}%`}</strong></div>
-      <div><span>Holding deadline exceptions</span><strong>{snapshot?Number(totals?.breaches??0)+snapshot.overdue:"Unavailable"}</strong></div>
-      <Link className="subtle-link" href="/assessment/scorecard">View pilot scorecard <ArrowUpRight size={13}/></Link>
-    </div>
-  </section>;
+  </Panel>;
 }
 
-function Evidence({report}:{report:PublicAssessment}) {
-  return <section className="panel"><header className="panel-head"><h2>Verified market evidence</h2></header>
+function Progress({report}:{report:PublicAssessment}) {
+  const {snapshot,totals}=report;
+  const done=snapshot?Number(totals?.completed??0):0;
+  return <Panel title="Pilot progress" note="Target: 20 completed trades">
+    <div className="panel-body progress-body">
+      <Ring value={done} max={20} label="completed trades"/>
+      <dl className="mini"><div><dt>Entries executed</dt><dd>{totals?.buys??0}</dd></div>
+        <div><dt>Entries linked to news</dt><dd>{totals?.evidenced??0}</dd></div>
+        <div><dt>Closed within three days</dt><dd>{done}</dd></div></dl>
+    </div>
+    <p className="chart-note">Only round trips closed inside the three-trading-day limit are counted.</p>
+  </Panel>;
+}
+
+function Operations({intel}:{intel:Intelligence}) {
+  return <Panel title="Autonomous system" note="Last 24 hours" id="operations">
+    {intel&&intel.jobs.length?<div className="panel-body jobs">{intel.jobs.map(job=><div key={job.name}>
+      <i className={job.latest==="ok"?"ok":job.latest==="running"?"":"bad"}/><span>{job.name}</span><b>{job.ok} ok{Number(job.failed)>0?` · ${job.failed} earlier ${Number(job.failed)===1?"failure":"failures"}`:""}</b>
+      <small>{job.last?clock.format(job.last):"—"}</small></div>)}</div>:<p className="empty">No scheduled runs recorded in the last 24 hours.</p>}
+  </Panel>;
+}
+
+function News({report}:{report:PublicAssessment}) {
+  return <Panel title="Latest verified news" note="Publisher evidence" className="news-panel">
     {report.research.length?<div className="market-evidence">{report.research.map(item=>{
       const source=evidenceURL(item.url);
       return <article key={item.url+item.symbol}>
         <div className="ticker">{item.symbol}</div>
-        <div><h3>{item.headline}</h3><p>{item.source} · {time.format(item.published_at)} IST</p>
+        <div><h3>{item.headline}</h3><p>{item.source} · {time.format(item.published_at)}</p>
           {source&&<a className="subtle-link" href={source.href} rel="noreferrer" target="_blank">Publisher article <ArrowUpRight size={13}/></a>}</div>
-        <div className="evidence-state"><span className="tag">{item.status==="candidate"?"Candidate":"Abstained"}</span><small>{item.category} · {item.confidence}% model confidence</small></div>
+        <div className="evidence-state"><span className="tag">{item.status==="candidate"?"Candidate":"Abstained"}</span><small>{item.category} · {item.confidence}%</small></div>
       </article>;
-    })}</div>:<p className="empty">No verified publishable evidence is recorded.</p>}
-  </section>;
+    })}</div>:<p className="empty">No verified publishable evidence is recorded yet.</p>}
+  </Panel>;
 }
 
-function Fills({report,detailed}:{report:PublicAssessment;detailed:boolean}) {
-  return <section className="panel"><header className="panel-head"><h2>{detailed?"Paper fills and rationale":"Recent paper fills"}</h2></header>
-    <FilterTable label="paper fills" filterLabel="Side" empty="No linked broker fills are recorded."
+function Decisions({intel}:{intel:Intelligence}) {
+  const rows=intel?.decisions.slice(0,9)??[];
+  return <Panel title="Ranked and rejected opportunities" note="Every outcome has a reason">
+    {rows.length?<ul className="decisions">{rows.map((d,i)=><li key={i}>
+      <b>{d.symbol??"—"}</b><span className={`tag ${d.accepted?"positive":""}`}>{d.accepted?"Entry":"Abstained"}</span>
+      <p>{d.reason}</p><small>{clock.format(d.decided_at)}</small></li>)}</ul>:<p className="empty">No decisions recorded yet.</p>}
+    <Link className="panel-link" href="/assessment/intelligence">All decisions and discovery coverage <ArrowUpRight size={13}/></Link>
+  </Panel>;
+}
+
+function Activity({intel}:{intel:Intelligence}) {
+  const events=intel?[
+    ...intel.jobs.filter(job=>job.last).map(job=>({at:job.last as Date,text:`${job.name} job ${job.latest==="ok"?"completed":"latest run "+job.latest}`,kind:job.latest==="ok"?"ok":"bad"})),
+    ...intel.decisions.slice(0,8).map(d=>({at:d.decided_at,text:`${d.symbol??"Signal"} ${d.accepted?"entry approved":"abstained"}`,kind:d.accepted?"ok":"muted"})),
+  ].sort((a,b)=>+b.at-+a.at).slice(0,9):[];
+  return <Panel title="Agent activity" note="Latest first">
+    {events.length?<ol className="timeline">{events.map((event,i)=><li key={i}><i className={event.kind}/><span>{event.text}</span><small>{clock.format(event.at)}</small></li>)}</ol>
+      :<p className="empty">No agent activity recorded yet.</p>}
+  </Panel>;
+}
+
+function PilotDays({days}:{days:Awaited<ReturnType<typeof pilotTimeline>>}) {
+  return <Panel title="Five-day pilot" note="US sessions, Dec 14–18">
+    {days?<ul className="days">{days.map(day=>{
+      const future=day.date>sessionDate(new Date()) || Boolean(day.open && new Date()<sessionTime(day.date,day.open));
+      const label=day.date===PILOT_START && Number(day.open_armed)===0?"Missed live":Number(day.open_armed)>0?"Armed":future?"Upcoming":"Not armed";
+      return <li key={day.date}><b>{day.date.slice(5)}</b><span className={`tag ${label==="Armed"?"positive":label==="Missed live"?"caution":""}`}>{label}</span>
+        <small>{future?"—":`${day.fills} fills · ${day.closed} closed`}</small></li>;
+    })}</ul>:<p className="empty">The pilot timeline is temporarily unavailable.</p>}
+    <Link className="panel-link" href="/assessment/scorecard#retrospective">December 14 retrospective <ArrowUpRight size={13}/></Link>
+  </Panel>;
+}
+
+function Costs({report}:{report:PublicAssessment}) {
+  return <Panel title="Daily operating cost" note="Gemini estimate, USD">
+    {report.costs.length?<div className="score">{report.costs.map(day=><div key={day.day}><span>{day.day}</span>
+      <strong>{day.usd==null?"Unavailable":`$${Number(day.usd).toFixed(4)}`}{Number(day.unpriced)>0?" · some usage unpriced":""}</strong></div>)}</div>:<p className="empty">No model usage recorded.</p>}
+  </Panel>;
+}
+
+function Ledger({report,detailed}:{report:PublicAssessment;detailed:boolean}) {
+  return <Panel title={detailed?"Trade ledger and reasoning":"Recent paper fills"} note="Search, filter and sort" id="ledger">
+    <FilterTable label="paper fills" filterLabel="Side" empty="No broker fills yet. Each fill will appear here with its written reason and source link."
       heads={["Symbol","Side","Shares","Price","Filled at",...(detailed?["Reason and evidence"]:[])]}
       records={report.fills.map((fill,index)=>{
         const source=fill.url?evidenceURL(fill.url):null;
         return {id:String(index),group:fill.side,search:`${fill.symbol} ${fill.reason??""} ${fill.headline??""}`,
-          sort:[fill.symbol,fill.side,Number(fill.qty),Number(fill.price),+fill.filled_at,fill.reason,],
+          sort:[fill.symbol,fill.side,Number(fill.qty),Number(fill.price),+fill.filled_at,fill.reason],
           cells:[<b key="s">{fill.symbol}</b>,fill.side,fill.qty,value(fill.price),`${time.format(fill.filled_at)} IST`,
             ...(detailed?[<div key="r" className="stack"><span>{fill.reason}</span>
               {source&&<a className="subtle-link" href={source.href} rel="noreferrer" target="_blank">{fill.headline??"Source evidence"} <ArrowUpRight size={13}/></a>}</div>]:[])]};
       })}/>
-  </section>;
+  </Panel>;
 }
 
 function ExecutiveBrief({report}:{report:PublicAssessment}) {
@@ -101,7 +178,7 @@ function ExecutiveBrief({report}:{report:PublicAssessment}) {
 export default async function AssessmentPage({params}:{params:Promise<{view:string}>}) {
   const {view}=await params;
   if (view!=="investment" && view!=="owner" && view!=="family") notFound();
-  const report=await publicAssessment(view);
+  const [report,intel,days]=await Promise.all([publicAssessment(view),view==="investment"?publicIntelligence():Promise.resolve(null),view==="investment"?pilotTimeline():Promise.resolve(null)]);
   const {snapshot,initial,totals}=report;
   const family=view==="family";
   const owner=view==="owner";
@@ -111,47 +188,74 @@ export default async function AssessmentPage({params}:{params:Promise<{view:stri
   const stale=snapshot?Math.abs(Date.now()-+snapshot.recorded_at)>12*60_000:false;
   const observed=snapshot?`${time.format(snapshot.recorded_at)} IST`:"Awaiting broker observation";
   const market=snapshot?<span className="market-observation">
-    <span className={`market-dot ${snapshot.open && !stale?"open":""}`}/>{stale?"Broker observation delayed":snapshot.open===true?"Market open":snapshot.open===false?"Market closed":"Market state unavailable"}
+    <span className={`market-dot ${snapshot.open && !stale?"open":""}`}/>{stale?"Broker data delayed":snapshot.open===true?"Market open":snapshot.open===false?"Market closed":"Market state unavailable"}
     <small>{nyTime.format(snapshot.recorded_at)} ET</small></span>:undefined;
-  const title=family?"Family Representative":owner?"Mr Anand · Owner":"Karthik · Investment Head";
-  return <AssessmentShell view={view} market={market}>
-    <header className="page-head persona-heading"><div>
-      <div className="section-label">{family?"Representative allocation":owner?"Executive wealth overview":"Investment command centre"}</div>
-      <h1>{title}</h1>
-      <p>{family?"Illustrative equal share across 14 families.":owner?"Portfolio performance and capital protection.":"Paper executions, publisher evidence and observed risk."}</p>
-    </div><div className="heading-meta"><span>December 14–18, 2026</span><small>{observed}</small></div></header>
+  const fresh=snapshot?`Data as of ${clock.format(snapshot.recorded_at)} IST`:"No broker data yet";
+  const chip=<span className={`chip ${chipTone(gain)}`}>{signed(gain)} · {percent(total)}</span>;
+
+  if (view==="investment") return <AssessmentShell view="investment" market={market} fresh={fresh}>
+    <header className="ac-head">
+      <div className="ac-value"><span>Investment command centre · Karthik</span><strong>{value(snapshot?.equity)}</strong>{chip}
+        <small>Starting capital {value(initial)} · {daily===null?"prior-session comparison pending":`${percent(daily)} vs prior session`}</small></div>
+      <Strip items={[
+        {label:"Cash",amount:value(snapshot?.cash)},
+        {label:"Largest position",amount:snapshot?`${Number(snapshot.exposure).toFixed(2)}%`:"—",hint:"cap 10%"},
+        {label:"Realized P&L",amount:value(totals?.realized),tone:tone(Number(totals?.realized??0))},
+        {label:"Unrealized P&L",amount:value(snapshot?.unrealized),tone:tone(snapshot?.unrealized==null?null:Number(snapshot.unrealized))},
+      ]}/>
+    </header>
     {report.state==="unavailable"&&<p className="empty" role="status">Portfolio data is temporarily unavailable.</p>}
-    {owner&&<ExecutiveBrief report={report}/>}
-    {family?<section className="family-statement">
-      <div><span>Current portfolio share</span><strong>{value(snapshot?.equity)}</strong><small>{observed}</small></div>
+    <div className="ac-grid">
+      <div className="c8"><Equity report={report}/></div><div className="c4"><Allocation report={report}/></div>
+      <div className="c4"><Risk report={report}/></div><div className="c4"><Progress report={report}/></div><div className="c4"><Operations intel={intel}/></div>
+      <div className="c7"><News report={report}/></div><div className="c5"><Decisions intel={intel}/></div>
+      <div className="c12"><Ledger report={report} detailed/></div>
+      <div className="c6"><Activity intel={intel}/></div><div className="c3"><PilotDays days={days}/></div><div className="c3"><Costs report={report}/></div>
+    </div>
+  </AssessmentShell>;
+
+  if (owner) return <AssessmentShell view="owner" market={market} fresh={fresh}>
+    <header className="ac-head editorial">
+      <div className="ac-value"><span>Executive wealth overview · Mr Anand</span><strong>{value(snapshot?.equity)}</strong>{chip}
+        <small>Practice portfolio, started at {value(initial)}</small></div>
+      <Strip items={[
+        {label:"Gained or lost",amount:signed(gain),tone:tone(gain)},
+        {label:"Available cash",amount:value(snapshot?.cash)},
+        {label:"Realized / unrealized",amount:snapshot?`${value(totals?.realized)} / ${value(snapshot.unrealized)}`:"—"},
+      ]}/>
+    </header>
+    {report.state==="unavailable"&&<p className="empty" role="status">Portfolio data is temporarily unavailable.</p>}
+    <ExecutiveBrief report={report}/>
+    <div className="ac-grid">
+      <div className="c8"><Equity report={report} wealth/></div><div className="c4"><Allocation report={report} title="Where the capital sits"/></div>
+      <div className="c5"><Risk report={report}/></div>
+      <div className="c4"><Panel title="Contributors and detractors" note="By symbol">{report.contributions.length?<div className="score">
+        {[...report.contributions.filter(item=>Number(item.pnl)>=0).slice(0,4),...report.contributions.filter(item=>Number(item.pnl)<0).slice(-4).reverse()].map(item=><div key={item.symbol}>
+          <span>{item.symbol}</span><strong className={tone(Number(item.pnl))}>{signed(Number(item.pnl))}</strong></div>)}</div>
+        :<p className="empty">No position or closed trade has contributed yet.</p>}</Panel></div>
+      <div className="c3"><Progress report={report}/></div>
+      <div className="c12"><Ledger report={report} detailed={false}/></div>
+    </div>
+  </AssessmentShell>;
+
+  return <AssessmentShell view="family" market={market} fresh={fresh}>
+    <section className="family-hero">
+      <div><span>Your family&rsquo;s share of the Anchorline practice portfolio</span><strong>{value(snapshot?.equity)}</strong>{chip}
+        <small>{observed}</small></div>
       <dl><div><dt>Starting allocation</dt><dd>{value(initial)}</dd></div>
-        <div><dt>Total gain or loss</dt><dd className={gainColor(gain)}>{signed(gain)}</dd></div>
-        <div><dt>Return</dt><dd className={gainColor(total)}>{percent(total)}</dd></div></dl>
-    </section>:<div className="stats investment-metrics">
-      <Metric label="Portfolio value" amount={value(snapshot?.equity)} detail={`${value(initial)} starting capital`}/>
-      <Metric label={owner?"Wealth gained or lost":"Total return"} amount={owner?signed(gain):percent(total)} detail={owner?`${percent(total)} total return`:daily===null?"Prior session comparison unavailable":`${percent(daily)} vs. prior observed session`} style={gainColor(gain)}/>
-      <Metric label={owner?"Available cash":"Portfolio cash"} amount={value(snapshot?.cash)} detail="Observed broker balance"/>
-      <Metric label="Realized / unrealized P&L" amount={snapshot?`${value(totals?.realized)} / ${value(snapshot.unrealized)}`:"—"} detail="Matched fills / current positions"/>
-    </div>}
-    <div className="split"><Curve report={report} wealth={family}/>{family?<Allocation mix={report.allocation}/>:<Protection report={report}/>}</div>
-    {family?<section className="panel"><header className="panel-head"><h2>About this allocation</h2></header><div className="prose-block">
-      <p>{gain===null?"A broker observation is needed to calculate performance.":gain===0?"The illustrative share is unchanged from its starting value.":`The illustrative share has ${gain>0?"gained":"lost"} ${value(Math.abs(gain))} since the beginning of the pilot.`}</p>
-      <p className="muted">Values represent one fourteenth of the observed practice portfolio. Reporting uses simulated funds.</p>
-    </div></section>:<>
-      {owner?<div className="split equal"><Allocation mix={report.allocation}/><section className="panel">
-        <header className="panel-head"><h2>Contributors and detractors</h2></header><div className="score">
-          {report.contributions.length?[...report.contributions.filter(item=>Number(item.pnl)>=0).slice(0,4),
-            ...report.contributions.filter(item=>Number(item.pnl)<0).slice(-4).reverse()].map(item=><div key={item.symbol}>
-              <span>{item.symbol}</span><strong className={gainColor(Number(item.pnl))}>{signed(Number(item.pnl))}</strong>
-            </div>):<p className="empty">No position or closed-trade contribution is recorded.</p>}
-        </div></section></div>:<div className="split"><Evidence report={report}/><Allocation mix={report.allocation}/></div>}
-      <Fills report={report} detailed={!owner}/>
-      {!owner&&<section className="panel"><header className="panel-head"><h2>Daily operating cost</h2><span className="subtle">Gemini estimate · USD</span></header>
-        <div className="score">{report.costs.length?report.costs.map(day=><div key={day.day}>
-          <span>{day.day} US session</span><strong>{day.usd==null?"Unavailable":`$${Number(day.usd).toFixed(4)}`}
-            {Number(day.unpriced)>0?" · Some usage unpriced":""}</strong>
-        </div>):<p className="empty">No model usage recorded.</p>}</div>
-      </section>}
-    </>}
+        <div><dt>Total gain or loss</dt><dd className={tone(gain)}>{signed(gain)}</dd></div>
+        <div><dt>Return</dt><dd className={tone(total)}>{percent(total)}</dd></div></dl>
+    </section>
+    {report.state==="unavailable"&&<p className="empty" role="status">Portfolio data is temporarily unavailable.</p>}
+    <div className="ac-grid">
+      <div className="c7"><Equity report={report} wealth/></div><div className="c5"><Allocation report={report} title="How your share is held"/></div>
+      <div className="c6"><Panel title="What this means"><div className="prose-block">
+        <p>{gain===null?"A broker observation is needed to calculate performance.":gain===0?"Your share is unchanged from its starting value.":`Your share has ${gain>0?"gained":"lost"} ${value(Math.abs(gain))} since the pilot began.`}</p>
+        <p className="muted"><b>Equal-share assumption.</b> Allocations by family were not provided, so each of the 14 families is shown as one fourteenth of the observed practice portfolio. All money is simulated.</p>
+      </div></Panel></div>
+      <div className="c6"><Panel title="How the portfolio is protected"><ul className="plain-list">
+        <li>No single stock may exceed 10% of the portfolio.</li><li>The account always keeps cash and never runs out.</li>
+        <li>Every position is sold within three trading days.</li><li>Every purchase is tied to a public news event and a written reason.</li></ul></Panel></div>
+    </div>
   </AssessmentShell>;
 }
