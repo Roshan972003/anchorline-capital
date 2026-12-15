@@ -54,7 +54,7 @@ test("two PostgreSQL sessions cannot run the same advisory-locked job together",
 test("news to learning lifecycle verifies publisher evidence, reconciles a lost response and exits once",async t=>{
   t.mock.timers.enable({apis:["Date"],now:time});
   process.env.PAPER_EXECUTION_ENABLED="true";
-  const modelEnv={GEMINI_MODEL:"gemini-fixture",GEMINI_API_KEY:"fixture"};
+  const modelEnv={GEMINI_MODEL:"gemini-3.5-flash-lite",GEMINI_API_KEY:"fixture"};
   const previous=Object.fromEntries(Object.keys(modelEnv).map(key=>[key,process.env[key]]));
   Object.assign(process.env,modelEnv);
   t.after(()=>{
@@ -83,7 +83,8 @@ test("news to learning lifecycle verifies publisher evidence, reconciles a lost 
       const [item]=JSON.parse(request.contents[0].parts[0].text);
       assert.equal(item.publisherText,publisherQuote);
       assert.equal(item.feedHeadline,"Northstar secures battery contract");
-      return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({claims:[{id:item.id,symbol:"TEST",
+      return Response.json({usageMetadata:{promptTokenCount:1000,candidatesTokenCount:500},
+        candidates:[{content:{parts:[{text:JSON.stringify({claims:[{id:item.id,symbol:"TEST",
         company:"Northstar",excerpt:publisherQuote,category:"contract",direction:"up",
         confidence:95,horizon:1,risks:["Financial terms unavailable"]}]})}]}}]});
     }
@@ -283,6 +284,10 @@ test("the public assessment projects broker facts and excludes private users, al
   assert.equal(investment.state,"available");
   assert.equal(investment.fills.length,2);
   assert.deepEqual(investment.fills.map(fill=>fill.symbol),["TEST","TEST"]);
+  assert.equal(investment.costs.length,1);
+  assert.equal(Number(investment.costs[0].usd),0.00155);
+  assert.deepEqual(owner.costs,[]);
+  assert.deepEqual(family.costs,[]);
   assert.equal(owner.contributions[0].symbol,"TEST");
   assert.ok(Math.abs(family.initial-100000/14)<1e-8);
   assert.equal(family.fills.length,0);

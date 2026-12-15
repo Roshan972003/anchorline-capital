@@ -67,6 +67,13 @@ export default async function AssessmentPage({params}:{params:Promise<{view:stri
                 {verified&&<a className="subtle-link" href={verified.href} rel="noreferrer" target="_blank">{fill.headline??"Source evidence"} <ArrowUpRight size={13}/></a>}</div></td>}</tr>;
           })}</tbody></table></div>:<div className="empty">No linked broker fills are recorded.</div>}
       </section>}
+      {view==="investment"&&<section className="panel">
+        <header className="panel-head"><h2>Daily operating cost</h2><span className="subtle">Gemini estimate · USD</span></header>
+        <div className="score">{report.costs.length?report.costs.map(day=><div key={day.day}>
+          <span>{day.day} US session</span><strong>{day.usd==null?"Unavailable":`$${Number(day.usd).toFixed(4)}`}
+            {Number(day.unpriced)>0?" · Some usage unpriced":""}</strong>
+        </div>):<div><span>No model usage recorded.</span></div>}</div>
+      </section>}
       {view==="owner"&&<section className="panel"><header className="panel-head"><h2>Realized contributions</h2></header>
         <div className="score">{report.contributions.length?report.contributions.slice(0,8).map(item=><div key={item.symbol}><span>{item.symbol}</span>
           <strong className={Number(item.pnl)>0?"good":Number(item.pnl)<0?"bad":""}>{value(item.pnl)}</strong></div>):<div><span>No completed outcomes are recorded.</span></div>}</div>

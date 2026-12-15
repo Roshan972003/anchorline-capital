@@ -48,7 +48,7 @@ export async function dailyReport(db:DB,broker:PaperBroker,now:Date,preview=fals
   const fees=process.env.INFRASTRUCTURE_USD_PER_DAY?.trim();
   const used=usage.rows[0];
   const validFee=fees && Number.isFinite(Number(fees)) && Number(fees)>=0 ? Number(fees) : null;
-  const cost=!Number(used?.unknown||0) ? currency(used?.usd??"0") : "Pending metering or rates";
+  const cost=!Number(used?.unknown||0) ? `$${Number(used?.usd??"0").toFixed(4)}` : "Pending metering or rates";
   const partial=(await db.query<{pnl:string}>(`WITH costs AS (
       SELECT e.client_id,sum(f.qty*f.price)/NULLIF(sum(f.qty),0) basis FROM order_intents e
       JOIN broker_orders bo ON bo.client_id=e.client_id JOIN fills f ON f.broker_order_id=bo.id AND f.side='buy'
@@ -63,7 +63,7 @@ export async function dailyReport(db:DB,broker:PaperBroker,now:Date,preview=fals
     ["Realized P&L from matched fills",observed ? currency(Number(last?.realized??0)+Number(partial??0)):"Unavailable"],
     ["Unrealized P&L",currency(observed?.unrealized)],["Completed round trips",observed ? (last?.n??"0")+" / 20":"Unavailable"],
     ["Broker observation",observed ? local(observed.recorded_at)+" IST":"No broker observation"],
-    ["Gemini metered cost today",cost],["Known platform cost per pilot day",currency(validFee)],
+    ["Estimated Gemini cost today",cost],["Known platform cost per pilot day",currency(validFee)],
   ];
   const quiet=observed
     ? rejections.rows.length ? "No fills recorded for this reporting period. Recent reasons for abstaining include "+rejections.rows.map(row=>row.reason).join(", ")+"."

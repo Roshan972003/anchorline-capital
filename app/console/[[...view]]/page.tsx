@@ -287,8 +287,10 @@ async function Operations({user}:{user:Identity}) {
       ])} empty="No hosted job has run yet."/>
     </Panel>
     <Panel title="Daily AI usage" side={<span className="subtle">Infrastructure {dollar(data.infrastructure)} / day</span>}>
-      <Table heads={["US date","Calls","Tokens","Metered cost"]} rows={data.costs.map(row=>[row.day,row.calls,row.tokens,
-        Number(row.unpriced)?`${dollar(row.usd)} · ${row.unpriced} unpriced`:dollar(row.usd)])} empty="No Gemini requests recorded."/>
+      <Table heads={["US date","Calls","Tokens","Estimated model cost"]} rows={data.costs.map(row=>{
+        const estimate=row.usd==null?"Unavailable":`$${Number(row.usd).toFixed(4)}`;
+        return [row.day,row.calls,row.tokens,Number(row.unpriced)?`${estimate} · ${row.unpriced} unpriced`:estimate];
+      })} empty="No Gemini requests recorded."/>
     </Panel>
     <Panel title="Sent mail and reports"><Table heads={["Subject","State","Last update"]} rows={data.sent.map(row=>[
       row.subject,<Tag tint={row.status==="sent"?"positive":""}>{row.status}</Tag>,date(row.updated_at),

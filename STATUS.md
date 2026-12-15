@@ -4,18 +4,18 @@
 
 **Paper entries and ordinary email delivery are disabled.** The pilot runs on December 14–18, 2026 US exchange sessions. Keep entries disabled until the live readiness checks pass and the owner approves activation explicitly. See [READINESS.md](READINESS.md) for the assignment scorecard.
 
-- Alpaca Paper returned an active USD account with $100,000 cash and equity, zero orders and positions, and the next opening at 8 PM IST on December 15. Neon holds the five December 14–18 Alpaca sessions, each 09:30–16:00 New York time.
-- Production executed structured generation with `gemini-3.5-flash-lite` and ingested real Alpaca News. The first news batch produced zero verified signals. The evidence pipeline now supplies exact publisher text to Gemini. Recheck with the signed evidence probe after release.
+- Alpaca Paper returned an active USD account with $100,000 cash and equity, zero orders and positions, and the next opening at 8 PM IST on December 15. AAPL returned a genuine prior regular-session two-sided quote at 3:59:59 PM New York time on December 14 and a positive-volume prior bar. The pre-open snapshot lacked a usable two-sided quote. Neon holds the five December 14–18 Alpaca sessions, each 09:30–16:00 New York time.
+- Production ingested 16 Alpaca News observations and executed a `gemini-3.5-flash-lite` evidence batch on four publisher pages. One NDAQ excerpt matched the publisher exactly. The strategy recorded an abstention because the verified update did not support an entry. Two malformed model claims and one blocked publisher page yielded no entries.
 - SEC ingestion fetched and persisted a genuine Apple Form 8-K from November 9 as stale. No qualifying recent filing was returned by the initial runs.
 - The school account signed in to the Super Admin dashboard and granted separate Gmail access. Forced access-token refresh succeeded and exactly one controlled test report was sent. No faculty or daily delivery was recorded. The real 5:20 PM IST scheduled inbox poll used the assignment scope and returned zero matches.
-- The unpaused QStash schedule runs every five minutes in Vercel. Production Neon contains signed delivery receipts, subjob results, account reconciliations and broker snapshots. The report lane can now produce an unsent preview in the active pre-open window.
+- The unpaused QStash schedule runs every five minutes in Vercel. Production Neon contains signed delivery receipts, subjob results, account reconciliations and broker snapshots. The regular report lane waits for the pre-open window. The signed production preview used the actual calendar and rendered the quiet-day brief as of 7:55 PM IST with delivery disabled.
 - All three public assessment routes returned HTTP 200. The family view is an illustrative equal share. The protected console contains operational controls and private mailbox details.
 
 ## Verification and next action
 
 The release checks cover 20 safety tests and nine isolated PostgreSQL tests. The lifecycle fixture starts at news ingestion, runs an exact publisher evidence and Gemini response fixture, and continues through risk sizing, a lost broker response, partial fills, an exit, and source learning. Other fixtures exercise Gmail sender verification, policy application and deduplication, report timing/rendering/deduplication, and signed scheduler replay.
 
-Run the production `quotes` and `evidence` operations and observe the next routine QStash results. Check the pre-open report preview, buyer-side risk evaluation when the market is open, and the absence of unapproved orders and emails. The historical `sec` probe remains available. The prior controlled email test is complete.
+Observe the regular QStash evidence run and the absence of unapproved orders and emails. The signed `quotes` probe can confirm the regular-session quote once the market opens. The historical `sec` and no-send `report-preview` probes are available. The prior controlled email test is complete.
 
 - [Public assessment](https://anchorline-capital-iota.vercel.app/assessment)
 - [Public GitHub repository](https://github.com/Roshan972003/anchorline-capital)

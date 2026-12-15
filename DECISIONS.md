@@ -14,3 +14,4 @@
 - Use Gemini 3.5 Flash-Lite by default for structured extraction at the pilot's volume. Keep the model and billed input/output rates configurable. [Google model reference](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite)
 - Give Gemini the publisher text and feed headline so it can quote the exact source even when the feed paraphrases it. A trade still requires a supported company-specific event, broker issuer identity, freshness, and deterministic risk checks.
 - Run the scheduled report renderer with delivery disabled during readiness checks. Persist only its status and counts in job telemetry.
+- Estimate the configured Gemini 3.5 Flash-Lite model at standard paid-tier list prices unless explicitly overridden. Label the output as an estimate and keep platform billing separate. [Google pricing](https://aistudio.google.com/docs/pricing#gemini-3-5-flash-lite)

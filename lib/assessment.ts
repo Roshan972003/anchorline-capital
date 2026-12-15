@@ -1,5 +1,6 @@
 import { INITIAL_CAPITAL, databaseConnectionString } from "./config";
 import { database } from "./db";
+import { dailyModelCosts } from "./dashboard";
 
 export type AssessmentView = "investment"|"owner"|"family";
 const REPRESENTATIVE_SHARE=1/14;
@@ -19,18 +20,19 @@ export type PublicAssessment={
   contributions:{symbol:string;pnl:string}[];
   totals:PublicTotals|null;
   initial:number;
+  costs:{day:string;usd:string|null;unpriced:string}[];
 };
 
 export async function publicAssessment(view:AssessmentView):Promise<PublicAssessment> {
   const family=view==="family";
-  const result:PublicAssessment={state:"pending",snapshot:null,series:[],fills:[],contributions:[],totals:null,
+  const result:PublicAssessment={state:"pending",snapshot:null,series:[],fills:[],contributions:[],totals:null,costs:[],
     initial:family?INITIAL_CAPITAL*REPRESENTATIVE_SHARE:INITIAL_CAPITAL};
   if (!databaseConnectionString()) return result;
   try {
     const db=database();
     const share=family?REPRESENTATIVE_SHARE:1;
     // This projection never queries user records, actual family allocations, email, worker logs or operational configuration.
-    const [latest,history,totals,fills,contributions]=await Promise.all([
+    const [latest,history,totals,fills,costs,contributions]=await Promise.all([
       db.query<PublicSnapshot>(`SELECT recorded_at,equity*$1::numeric equity,
         CASE WHEN $2::boolean THEN NULL ELSE cash END cash,
         CASE WHEN $2::boolean THEN NULL ELSE unrealized END unrealized,exposure,
@@ -51,11 +53,13 @@ export async function publicAssessment(view:AssessmentView):Promise<PublicAssess
         LEFT JOIN order_intents original ON original.client_id=i.trade_id
         JOIN signals s ON s.id=COALESCE(i.signal_id,original.signal_id)
         JOIN news n ON n.id=s.news_id AND n.content_hash=s.content_hash ORDER BY f.filled_at DESC LIMIT $1`,[view==="investment"?120:8]),
+      view==="investment"?dailyModelCosts():null,
       view==="owner"?db.query<{symbol:string;pnl:string}>(`SELECT symbol,sum(pnl) pnl FROM outcomes GROUP BY symbol ORDER BY pnl DESC`):null,
     ]);
     return {...result,state:latest.rowCount?"available":"pending",snapshot:latest.rows[0]??null,
       series:history.rows.map(row=>({at:row.at.toISOString(),value:Number(row.value)})),totals:totals?.rows[0]??null,
-      fills:fills?.rows??[],contributions:contributions?.rows??[]};
+      fills:fills?.rows??[],contributions:contributions?.rows??[],
+      costs:costs?.rows.map(({day,usd,unpriced})=>({day,usd,unpriced}))??[]};
   } catch {
     return {...result,state:"unavailable"};
   }

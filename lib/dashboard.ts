@@ -133,6 +133,13 @@ export async function readLedger(user:Identity) {
   ]);
   return {trades:trades.rows,external:external.rows};
 }
+export function dailyModelCosts() {
+  return database().query<{day:string;calls:string;tokens:string;usd:string|null;unpriced:string}>(`
+    SELECT ((recorded_at AT TIME ZONE 'America/New_York')::date)::text AS "day", count(*) calls,
+    COALESCE(sum(input_tokens+output_tokens),0) tokens,sum(usd) usd,count(*) FILTER (WHERE usd IS NULL) unpriced
+    FROM ai_usage GROUP BY 1 ORDER BY 1 DESC LIMIT 14`);
+}
+
 export async function readOperations(user:Identity) {
   if (!MAY_OPERATE(user.role)) throw new Error("Investment access denied");
   const db=database();
@@ -141,10 +148,7 @@ export async function readOperations(user:Identity) {
       max(finished_at) FILTER(WHERE status='ok') OVER(PARTITION BY name) last_success,
       count(*) FILTER(WHERE status='failed') OVER(PARTITION BY name) failures
       FROM job_runs ORDER BY name,started_at DESC`),
-    db.query<{day:string;calls:string;tokens:string;usd:string|null;unpriced:string}>(`
-      SELECT ((recorded_at AT TIME ZONE 'America/New_York')::date)::text AS "day", count(*) calls,
-      COALESCE(sum(input_tokens+output_tokens),0) tokens,sum(usd) usd,count(*) FILTER (WHERE usd IS NULL) unpriced
-      FROM ai_usage GROUP BY 1 ORDER BY 1 DESC LIMIT 14`),
+    dailyModelCosts(),
     db.query<{id:string;status:string;subject:string;updated_at:Date}>(`
       SELECT id,status,subject,updated_at FROM outgoing_mail ORDER BY updated_at DESC LIMIT 30`),
     user.role==="investment" ? db.query<{id:string;subject:string;status:string;received_at:Date;reason:string}>(`
