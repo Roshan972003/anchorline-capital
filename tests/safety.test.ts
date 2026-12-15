@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes, generateKeyPairSync } from "node:crypto";
 import { SignJWT } from "jose";
 import { schedulerIdentity } from "../lib/scheduler-auth";
+import { checkProviders } from "../lib/provider-check";
 import { dkimSign } from "mailauth/lib/dkim/sign";
 import { dkimVerify } from "mailauth/lib/dkim/verify";
 import { FACULTY, authorizedCron, sessionDate } from "../lib/config";
@@ -244,4 +245,42 @@ test("managed scheduler signatures are bound to the configured endpoint, body an
   assert.equal(await schedulerIdentity(request("changed"),options),null);
   assert.equal(await schedulerIdentity(request(),{...options,origin:"https://elsewhere.example.invalid"}),null);
   assert.equal(await schedulerIdentity(request(),{...options,currentKey:"untrusted local test key"}),null);
+});
+
+test("provider checks use read-only requests and return no credentials or account identifier",async t=>{
+  const fixture={
+    ALPACA_PAPER_KEY_ID:"fixture-paper-id",ALPACA_PAPER_SECRET_KEY:"fixture-paper-secret",
+    GEMINI_API_KEY:"fixture-gemini-key",GEMINI_MODEL:"gemini-fixture",
+  };
+  const prior=Object.fromEntries(Object.keys(fixture).map(key=>[key,process.env[key]]));
+  Object.assign(process.env,fixture);
+  t.after(()=>{
+    for (const [key,value] of Object.entries(prior)) {
+      if (value===undefined) delete process.env[key];
+      else process.env[key]=value;
+    }
+  });
+  const calls:string[]=[];
+  t.mock.method(globalThis,"fetch",async (input:string|URL,init?:RequestInit)=>{
+    const url=new URL(input);
+    calls.push(url.pathname);
+    assert.equal(init?.method??"GET","GET");
+    assert.ok(!url.href.includes("fixture-gemini-key"));
+    switch (url.pathname) {
+      case "/v2/account": return Response.json({id:"fixture-private-account",status:"ACTIVE",currency:"USD",
+        cash:"100000",equity:"100000",trading_blocked:false,account_blocked:false});
+      case "/v2/clock": return Response.json({is_open:false});
+      case "/v2/positions":
+      case "/v2/orders": return Response.json([]);
+      case "/v1beta/models/gemini-fixture":
+        assert.equal(new Headers(init?.headers).get("x-goog-api-key"),fixture.GEMINI_API_KEY);
+        return Response.json({supportedGenerationMethods:["generateContent"]});
+      default: throw new Error("Unexpected provider request");
+    }
+  });
+  const checks=await checkProviders();
+  assert.equal(calls.length,5);
+  assert.equal(checks.find(check=>check.provider==="Alpaca Paper")?.state,"verified");
+  assert.equal(checks.find(check=>check.provider==="Gemini")?.state,"verified");
+  assert.doesNotMatch(JSON.stringify(checks),/fixture-(?:private-account|paper-secret|gemini-key)/);
 });

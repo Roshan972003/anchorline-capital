@@ -12,7 +12,8 @@ import { parsePolicyForm, saveDashboardPolicy } from "../lib/dashboard-policy";
 import { readFamily, readOperations, readOwner, overview } from "../lib/dashboard";
 import type { Signal } from "../lib/evidence";
 
-const url=new URL(process.env.TEST_DATABASE_URL??"postgresql://127.0.0.1:1/anchorline_test");
+if (!process.env.TEST_DATABASE_URL) throw new Error("Set TEST_DATABASE_URL to an isolated local PostgreSQL fixture");
+const url=new URL(process.env.TEST_DATABASE_URL);
 if (!process.env.TEST_DATABASE_URL || !["127.0.0.1","localhost","[::1]"].includes(url.hostname) ||
   url.pathname!=="/anchorline_test") throw new Error("Use a new loopback-only PostgreSQL database named anchorline_test.");
 process.env.DATABASE_URL=url.toString();

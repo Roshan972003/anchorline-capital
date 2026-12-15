@@ -34,7 +34,7 @@ export function checkProviders():Promise<ProviderCheck[]> {
         positions.length===0 && orders.length===0;
       return {state:"verified",detail:[
         clock.is_open?"Market open":"Market closed",
-        cleanBaseline?"Starting balance and empty ledger verified":"Starting balance or prior activity needs reconciliation",
+        cleanBaseline?"Starting balance with no open positions or orders":"Starting balance or prior activity needs reconciliation",
       ].join(" · ")};
     }),
     probe("Gemini",Boolean(model && geminiKey),async () => {
@@ -45,7 +45,7 @@ export function checkProviders():Promise<ProviderCheck[]> {
         "https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model),
         {headers:{"x-goog-api-key":geminiKey}});
       return response.supportedGenerationMethods?.includes("generateContent")
-        ? {state:"verified",detail:"API key can access the configured generation model"}
+        ? {state:"verified",detail:"Authenticated model metadata lists text generation"}
         : {state:"review",detail:"The configured model does not list text generation"};
     }),
     probe("Gmail",hasMailboxCredentials(),async () => {

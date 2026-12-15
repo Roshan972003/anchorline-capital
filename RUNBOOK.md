@@ -15,7 +15,7 @@ Open the [production environment settings](https://vercel.com/roshanbablu2003-34
 | Gmail OAuth | `GOOGLE_GMAIL_CLIENT_ID`, `GOOGLE_GMAIL_CLIENT_SECRET` and `OPERATIONAL_GMAIL_ADDRESS` with callback `https://anchorline-capital-iota.vercel.app/api/auth/gmail/callback` |
 | Mail validation | `REPORT_TEST_RECIPIENT` for a mailbox controlled by the project operator |
 
-Redeploy to load production variable changes. Insert the intended verified dashboard identities, then complete Gmail consent through Operations from the Investment Head account. GitHub’s recurring job has an independent bearer secret and runs against the production endpoint.
+Redeploy to load production variable changes. Insert the intended verified dashboard identities, then complete Gmail consent through Operations from the Investment Head account. QStash drives the active schedule. If the GitHub fallback is needed, configure its independent bearer secret in GitHub Actions Secrets.
 
 ## Configure and deploy
 
