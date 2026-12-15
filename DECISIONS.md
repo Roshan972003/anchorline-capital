@@ -12,3 +12,5 @@
 - Use the webpack-backed Next production build so local validation works without Turbopack's port-binding dependency.
 - Use the production-only Vercel Marketplace Neon Free resource in Northern Virginia. Use its unpooled connection so session locks survive across multiple statements, and verify the server certificate on remote PostgreSQL connections.
 - Use Gemini 3.5 Flash-Lite by default for structured extraction at the pilot's volume. Keep the model and billed input/output rates configurable. [Google model reference](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite)
+- Give Gemini the publisher text and feed headline so it can quote the exact source even when the feed paraphrases it. A trade still requires a supported company-specific event, broker issuer identity, freshness, and deterministic risk checks.
+- Run the scheduled report renderer with delivery disabled during readiness checks. Persist only its status and counts in job telemetry.

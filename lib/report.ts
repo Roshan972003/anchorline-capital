@@ -13,9 +13,9 @@ const currency=(n:unknown)=>n===null || n===undefined || !Number.isFinite(Number
 const local=(date:Date)=>new Intl.DateTimeFormat("en-IN",{timeZone:IST,dateStyle:"medium",timeStyle:"short"}).format(date);
 const tableRows=(facts:[string,string][])=>facts.map(([label,value])=>`<tr><th align="left" style="padding:10px;border-bottom:1px solid #e0e7ed;color:#526478;font-size:13px">${escapeHTML(label)}</th><td align="right" style="padding:10px;border-bottom:1px solid #e0e7ed;color:#182637;font-size:14px">${escapeHTML(value)}</td></tr>`).join("");
 
-export async function dailyReport(db:DB,broker:PaperBroker,now:Date) {
+export async function dailyReport(db:DB,broker:PaperBroker,now:Date,preview=false) {
   const date=sessionDate(now);
-  if (date<PILOT_START || date>PILOT_END || !mailEnabled()) return {stage:"delivery disabled or outside pilot"};
+  if (date<PILOT_START || date>PILOT_END || (!preview && !mailEnabled())) return {stage:"delivery disabled or outside pilot"};
   const saved=(await db.query<Session>(`SELECT session_date::text AS date,open_local AS "open",close_local AS "close" FROM market_sessions WHERE session_date=$1`,[date])).rows[0];
   const calendar=saved ? [saved] : await broker.calendar(date,date);
   const session=calendar.find(item=>item.date===date);
@@ -95,6 +95,10 @@ export async function dailyReport(db:DB,broker:PaperBroker,now:Date) {
     <h2 style="font-size:18px">Earlier outcomes</h2><ul>${list(previous.length?previous:["No completed outcomes recorded"])}</ul>
     <h2 style="font-size:18px">Policy and system health</h2><p>${escapeHTML(policyText)}</p><p>${escapeHTML(healthText)}</p></td></tr>
     </table></td></tr></table></body></html>`;
+  if (preview) {
+    return {stage:"rendered with delivery disabled",session:date,hasBrokerSnapshot:Boolean(observed),
+      fills:fills.rowCount??0,recentOutcomes:outcomes.rowCount??0,plainBytes:Buffer.byteLength(plain),htmlBytes:Buffer.byteLength(html)};
+  }
   const id=`daily:${date}:${recipient}`;
   const auth=await mailboxAccess(db);
   return {stage:await sendOnce(db,auth,{id,recipient,subject:`Anchorline pre-market report | ${date}`,plain,html})};

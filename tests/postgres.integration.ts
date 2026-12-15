@@ -10,7 +10,7 @@ import { heartbeat } from "../lib/schedule";
 import { publicAssessment } from "../lib/assessment";
 import { parsePolicyForm, saveDashboardPolicy } from "../lib/dashboard-policy";
 import { readFamily, readOperations, readOwner, overview } from "../lib/dashboard";
-import type { Signal } from "../lib/evidence";
+import { analyzeNews, ingestNews } from "../lib/evidence";
 
 if (!process.env.TEST_DATABASE_URL) throw new Error("Set TEST_DATABASE_URL to an isolated local PostgreSQL fixture");
 const url=new URL(process.env.TEST_DATABASE_URL);
@@ -21,10 +21,8 @@ const db=database();
 const time=new Date("2026-12-15T15:00:00Z");
 const session={date:"2026-12-15",open:"09:30",close:"16:00"};
 const nowISO=()=>new Date().toISOString();
-const evidence:Signal={symbol:"TEST",company:"Northstar",excerpt:"Northstar wins major battery contract",
-  summary:"Northstar wins major battery contract",category:"contract",direction:"up",confidence:95,horizon:1,
-  risks:["Contract terms unavailable"],source:"benzinga.com",url:"https://www.benzinga.com/story",
-  timestamp:new Date(+time-60_000).toISOString(),credibility:.76,utility:.5,rationale:"The published battery contract is material."};
+const publisherQuote="Northstar wins a major battery contract to supply a US manufacturer.";
+const fixtureURL="https://www.benzinga.com/story";
 
 before(async()=>{
   const existing=await db.query("SELECT to_regclass('public.snapshots') AS present");
@@ -53,9 +51,19 @@ test("two PostgreSQL sessions cannot run the same advisory-locked job together",
   assert.deepEqual(res.rows,[{status:"ok",count:1}]);
 });
 
-test("paper lifecycle reconciles lost responses, partial fills, one exit and realized loss",async t=>{
+test("news to learning lifecycle verifies publisher evidence, reconciles a lost response and exits once",async t=>{
   t.mock.timers.enable({apis:["Date"],now:time});
   process.env.PAPER_EXECUTION_ENABLED="true";
+  const modelEnv={GEMINI_MODEL:"gemini-fixture",GEMINI_API_KEY:"fixture"};
+  const previous=Object.fromEntries(Object.keys(modelEnv).map(key=>[key,process.env[key]]));
+  Object.assign(process.env,modelEnv);
+  t.after(()=>{
+    for (const [key,value] of Object.entries(previous)) {
+      if (value===undefined) delete process.env[key];
+      else process.env[key]=value;
+    }
+    process.env.PAPER_EXECUTION_ENABLED="false";
+  });
   let cash=100000;
   let holdings:Position[]=[];
   let fills:Fill[]=[];
@@ -64,6 +72,20 @@ test("paper lifecycle reconciles lost responses, partial fills, one exit and rea
   t.mock.method(globalThis,"fetch",async (target:URL,init?:RequestInit)=>{
     const url=new URL(target);
     const path=url.pathname;
+    if (path==="/v1beta1/news") return Response.json({news:[{id:42,
+      headline:"Northstar secures battery contract",summary:"The firm announced a contract for batteries.",
+      content:"",created_at:new Date(+time-60_000).toISOString(),source:"benzinga",url:fixtureURL,symbols:["TEST"]}]});
+    if (url.href===fixtureURL) return new Response(`<article><p>${publisherQuote}</p></article>`,
+      {headers:{"content-type":"text/html"}});
+    if (url.hostname==="generativelanguage.googleapis.com") {
+      const request=JSON.parse(String(init?.body));
+      const [item]=JSON.parse(request.contents[0].parts[0].text);
+      assert.equal(item.publisherText,publisherQuote);
+      assert.equal(item.feedHeadline,"Northstar secures battery contract");
+      return Response.json({candidates:[{content:{parts:[{text:JSON.stringify([{id:item.id,symbol:"TEST",
+        company:"Northstar",excerpt:publisherQuote,summary:publisherQuote,category:"contract",direction:"up",
+        confidence:95,horizon:1,risks:["Financial terms unavailable"]}])}]}}]});
+    }
     if (path==="/v2/account") return Response.json({id:"paper-fixture",cash:String(cash),equity:String(cash+holdings.reduce((n,pos)=>n+Number(pos.market_value),0)),
       buying_power:String(cash),status:"ACTIVE",currency:"USD",trading_blocked:false,account_blocked:false});
     if (path==="/v2/positions") return Response.json(holdings);
@@ -95,10 +117,17 @@ test("paper lifecycle reconciles lost responses, partial fills, one exit and rea
   const broker=new PaperBroker("local-mock","local-mock");
   const tick=()=>lockedJob("trading-test",99001,connection=>tradingTick(connection,broker,new Date()));
   assert.equal((await tick()).status,"ok");
-  await db.query(`INSERT INTO news(id,content_hash,source,headline,body,url,published_at,symbols,analysis_status)
-    VALUES ('fixture','fixture-hash',$1,$2,$3,$4,$5,ARRAY['TEST'],'candidate')`,
-  [evidence.source,evidence.summary,evidence.excerpt,evidence.url,evidence.timestamp]);
-  await db.query("INSERT INTO signals(id,news_id,content_hash,symbol,detail) VALUES ('s1','fixture','fixture-hash','TEST',$1)",[JSON.stringify(evidence)]);
+  const analysis=await lockedJob("news-test",99004,async connection=>{
+    const ingestion=await ingestNews(connection,broker,time);
+    assert.equal(ingestion.newsObserved,1);
+    return analyzeNews(connection,time);
+  });
+  assert.equal(analysis.status,"ok",JSON.stringify(analysis));
+  if (analysis.status!=="ok") assert.fail("News processing failed");
+  assert.equal(analysis.detail.verified,1);
+  const signal=(await db.query("SELECT detail FROM signals")).rows[0].detail;
+  assert.equal(signal.excerpt,publisherQuote);
+  assert.equal(signal.url,fixtureURL);
   t.mock.timers.setTime(+time+5*60_000);
   const entry=await tick();
   assert.equal(entry.status,"ok",JSON.stringify(entry));
@@ -221,6 +250,14 @@ test("daily report uses the broker calendar, measured fills and the controlled G
   const nextSession={...session,date:"2026-12-16"};
   await db.query("INSERT INTO market_sessions(session_date,open_local,close_local) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING",
     [nextSession.date,nextSession.open,nextSession.close]);
+  process.env.EMAIL_DELIVERY_ENABLED="false";
+  const preview=await dailyReport(db,new PaperBroker("mock","mock"),new Date("2026-12-16T14:04:00Z"),true);
+  assert.equal(preview.stage,"rendered with delivery disabled");
+  assert.equal(preview.fills,2);
+  assert.equal(preview.recentOutcomes,1);
+  assert.equal(messages,0);
+  assert.equal((await db.query("SELECT id FROM outgoing_mail WHERE id LIKE 'daily:%' AND id NOT LIKE '%:fixture'")).rowCount,0);
+  process.env.EMAIL_DELIVERY_ENABLED="true";
   const result=await lockedJob("report-test",99003,connection=>dailyReport(connection,new PaperBroker("mock","mock"),
     new Date("2026-12-16T14:04:00Z")));
   assert.equal(result.status,"ok",JSON.stringify(result));

@@ -27,8 +27,12 @@ export function heartbeat(sender:SchedulerIdentity) {
         Promise.resolve({stage:"waiting for Alpaca Paper configuration"})).catch(failure("trading")),
       lockedJob("inbox",717012,db=>hasMailboxCredentials() ? pollInbox(db,now) :
         Promise.resolve({stage:"waiting for Gmail configuration"})).catch(failure("inbox")),
-      lockedJob("report",717014,db=>mailEnabled() && hasPaperCredentials() && hasMailboxCredentials() ? dailyReport(db,new PaperBroker(),new Date()) :
-        Promise.resolve({stage:"waiting for authorized delivery and provider configuration"})).catch(failure("report")),
+      lockedJob("report",717014,db=>{
+        const delivery=mailEnabled();
+        return hasPaperCredentials() && (!delivery || hasMailboxCredentials())
+          ? dailyReport(db,new PaperBroker(),new Date(),!delivery)
+          : Promise.resolve({stage:"waiting for provider configuration"});
+      }).catch(failure("report")),
       lockedJob("news",717013,async db=>{
         if (!newsHours(now)) return {stage:"outside news hours"};
         if (!hasPaperCredentials()) return {stage:"waiting for Alpaca News configuration"};

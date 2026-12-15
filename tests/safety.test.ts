@@ -130,6 +130,9 @@ test("missing, stale or mismatched evidence cannot be promoted",()=>{
   assert.equal(preliminary({...article,symbols:["TEST","OTHER"]},now),false);
   assert.equal(verifyClaim(article,claim,null,now),false);
   assert.ok(verifyClaim(article,claim,article.body,now));
+  const differentEvent="Northstar increases annual revenue by 50%";
+  assert.equal(verifyClaim(article,{...claim,excerpt:differentEvent},differentEvent,now),false);
+  assert.equal(preliminary({...article,url:"https://www.businesswire.com/newsroom"},now),false);
   assert.equal(verifyClaim(article,{...claim,excerpt:"Northstar increases its dividend by 500%"},article.body,now),false);
   assert.equal(verifyClaim(article,{...claim,symbol:"OTHER"},article.body,now),false);
   assert.equal(supportsEntry({...claim,excerpt:"Northstar might win a battery contract"}),false);

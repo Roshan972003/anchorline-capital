@@ -1,5 +1,5 @@
 # Claude Code handover
 
-Use this public checkout on `main`. Read AGENTS.md for the pre-push release scan, STATUS.md for observed production results, and SPEC.md for assignment criteria. Check `git log -1` and the Vercel commit status before resuming.
+Use this public checkout on `main`. Read AGENTS.md for the release scan, STATUS.md for production observations, and READINESS.md for the assignment scorecard. Verify the deployed Git commit before resuming.
 
-The immediate browser dependency is a fresh school-account Dashboard OAuth sign-in followed by Gmail consent. Use the signed `scripts/validate-live.mjs` runner for live provider checks with both execution and ordinary email delivery disabled. Check Neon job output and keep tests restricted to REPORT_TEST_RECIPIENT. Keep paper entries disabled until the critical checks pass and the owner explicitly approves activation.
+Dashboard sign-in, separate Gmail consent, token refresh and the single controlled delivery passed. Do not repeat the email test. Use `scripts/validate-live.mjs quotes` and `scripts/validate-live.mjs evidence` with production environment configuration for read-only validation. Check the regular QStash job results in Neon for ingestion, reconciliation, the scoped inbox and pre-open report previews. Keep paper entries and ordinary email delivery disabled. Initial paper activation requires the owner's explicit approval after the critical checks pass.
