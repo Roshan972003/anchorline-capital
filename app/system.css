@@ -361,3 +361,45 @@
 .ac .panel-head h2 svg {color:var(--sky);}
 .ac .conf {color:var(--amber);}
 .ac .people a[aria-current="page"] {box-shadow:0 0 0 1px color-mix(in srgb,var(--gold) 40%,var(--rule));}
+
+/* Executive (owner) dashboard */
+.ac .bento-own {display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:12px;align-items:stretch;}
+.ac .bento-own>div {display:grid;min-width:0;}.ac .bento-own>div>* {height:100%;min-width:0;}
+.ac .o-hero {grid-column:1/9;}.ac .o-brief {grid-column:9/13;}
+.ac .o-guard,.ac .o-alloc,.ac .o-prog,.ac .o-contrib,.ac .o-cost,.ac .o-protect {grid-column:span 4;}
+.ac .o-ledger {grid-column:1/13;}
+.ac .hero-own {display:flex;flex-direction:column;}
+.ac .hero-own .hero-top {padding-bottom:4px;}
+.ac .kpi-row {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:14px 20px 4px;}
+.ac .kpi {position:relative;display:grid;gap:3px;padding:12px 14px;border:1px solid var(--soft-line);border-radius:12px;min-width:0;
+  background:radial-gradient(160px 70px at 100% 0,color-mix(in srgb,var(--hue) 16%,transparent),transparent 75%),var(--surface-strong);}
+.ac .kpi span {font-size:11.5px;color:var(--muted);display:flex;align-items:center;gap:7px;}
+.ac .kpi span::before {content:"";width:7px;height:7px;border-radius:50%;background:var(--hue);flex:none;}
+.ac .kpi strong {font-size:clamp(16px,1.5vw,21px);font-weight:500;letter-spacing:-.02em;font-variant-numeric:tabular-nums lining-nums;overflow-wrap:anywhere;}
+.ac .kpi small {font-size:11.5px;color:var(--dim);}
+.ac .hero-own .hero-chart {flex:1;padding-top:6px;}
+.ac .hero-own .chart-canvas {height:170px;}
+.ac .o-brief .executive-brief {margin:0;height:100%;display:flex;flex-direction:column;justify-content:center;padding:22px;border-radius:14px;border:1px solid color-mix(in srgb,var(--gold) 28%,var(--rule));
+  background:radial-gradient(300px 180px at 0 0,color-mix(in srgb,var(--gold) 14%,transparent),transparent 70%),radial-gradient(280px 180px at 100% 100%,color-mix(in srgb,var(--sky) 10%,transparent),transparent 70%),var(--raised);}
+.ac .o-brief .executive-brief>span {font-size:11.5px;color:var(--gold);font-weight:600;margin-bottom:10px;}
+.ac .o-brief .executive-brief h2 {font-size:clamp(17px,1.5vw,21px);line-height:1.35;font-weight:500;letter-spacing:-.02em;text-wrap:balance;margin:0;}
+.ac .o-brief .executive-brief p {margin:12px 0 0;font-size:13px;line-height:1.55;color:var(--muted);}
+.ac .bullets {display:grid;gap:16px;}
+.ac .bullet-top {display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:12.5px;flex-wrap:wrap;}
+.ac .bullet-top span {color:var(--muted);}.ac .bullet-top b {font-weight:500;font-variant-numeric:tabular-nums;}
+.ac .bullet-track {position:relative;height:8px;margin-top:8px;border-radius:999px;background:color-mix(in srgb,var(--text) 9%,transparent);--c:var(--green);}
+.ac .bullet-track u {position:absolute;inset:0 auto 0 0;border-radius:999px;background:linear-gradient(90deg,color-mix(in srgb,var(--c) 40%,transparent),var(--c));}
+.ac .bullet-track s {position:absolute;top:-3px;bottom:-3px;width:2px;border-radius:2px;background:var(--text);opacity:.7;}
+.ac .bullet-track.s-warn {--c:var(--amber);}.ac .bullet-track.s-bad {--c:var(--coral);}.ac .bullet-track.s-na {--c:var(--sky);}
+.ac .bullet-top b.s-ok {color:var(--green);}.ac .bullet-top b.s-warn {color:var(--amber);}.ac .bullet-top b.s-bad {color:var(--coral);}
+.ac .checks {list-style:none;margin:0;padding:14px 16px;display:grid;gap:12px;font-size:13px;line-height:1.45;}
+.ac .checks li {display:grid;grid-template-columns:18px 1fr;gap:10px;align-items:start;color:var(--muted);}
+.ac .checks li::before {content:"";width:18px;height:18px;border-radius:50%;background:color-mix(in srgb,var(--green) 16%,transparent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2335d6ae' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4 8-9'/%3E%3C/svg%3E") center/11px no-repeat;}
+@media (max-width:1180px) {
+  .ac .o-hero,.ac .o-brief {grid-column:1/13;}
+  .ac .o-guard,.ac .o-alloc,.ac .o-prog,.ac .o-contrib,.ac .o-cost,.ac .o-protect {grid-column:span 6;}
+}
+@media (max-width:760px) {
+  .ac .o-guard,.ac .o-alloc,.ac .o-prog,.ac .o-contrib,.ac .o-cost,.ac .o-protect {grid-column:1/13;}
+  .ac .kpi-row {grid-template-columns:repeat(2,minmax(0,1fr));padding:12px 14px 2px;}
+}

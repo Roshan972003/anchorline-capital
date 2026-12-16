@@ -28,10 +28,6 @@ function Panel({title,note,id,className="",children}:{title:string;note?:string;
   return <section id={id} className={`panel tile ${className}`}><header className="panel-head"><h2>{title}</h2>{note&&<span className="subtle">{note}</span>}</header>{children}</section>;
 }
 
-function Strip({items}:{items:{label:string;amount:string;tone?:string;hint?:string}[]}) {
-  return <dl className="ac-strip">{items.map(item=><div key={item.label}><dt>{item.label}</dt><dd className={item.tone}>{item.amount}</dd>{item.hint&&<small>{item.hint}</small>}</div>)}</dl>;
-}
-
 function Equity({report,wealth=false,note}:{report:PublicAssessment;wealth?:boolean;note?:boolean}) {
   const flat=report.fills.length===0 && Number(report.snapshot?.exposure??0)===0;
   return <Panel title={wealth?"Performance":"Portfolio equity"} note="Broker snapshots" className="equity-panel">
@@ -227,6 +223,65 @@ function Hero({report,intel,chip,daily,name}:{report:PublicAssessment;intel:Inte
   </section>;
 }
 
+function Bullet({label,shown,fill,limit,mode,state}:{label:string;shown:string;fill:number|null;limit:number;mode:"max"|"min";state:"ok"|"warn"|"bad"|"na"}) {
+  const scale=mode==="max"?limit*2:100;
+  const width=fill===null?0:Math.max(1.5,Math.min(100,100*fill/scale));
+  const tick=100*limit/scale;
+  return <div className="bullet"><div className="bullet-top"><span>{label}</span><b className={`s-${state}`}>{shown}</b></div>
+    <div className={`bullet-track s-${state}`} role="img" aria-label={`${label}: ${shown}`}><u style={{width:`${width}%`}}/><s style={{left:`${tick}%`}}/></div></div>;
+}
+
+function Guardrails({report}:{report:PublicAssessment}) {
+  const {snapshot,totals}=report;
+  const equity=Number(snapshot?.equity), cash=Number(snapshot?.cash);
+  const cashPct=snapshot&&equity>0&&Number.isFinite(cash)?100*cash/equity:null;
+  const exposure=snapshot?Number(snapshot.exposure):null;
+  const drawdown=snapshot?.drawdown??null;
+  const done=snapshot?Number(totals?.completed??0):0;
+  return <Panel title="Guardrails" note="Live against mandate" id="risk">
+    <div className="panel-body bullets">
+      <Bullet label="Largest single stock" shown={exposure===null?"—":`${exposure.toFixed(2)}% of 10% cap`} fill={exposure} limit={10} mode="max" state={exposure===null?"na":exposure>10?"bad":exposure>8?"warn":"ok"}/>
+      <Bullet label="Cash reserve" shown={cashPct===null?"—":`${cashPct.toFixed(1)}% held, 25% minimum`} fill={cashPct} limit={25} mode="min" state={cashPct===null?"na":cashPct<25?"bad":cashPct<30?"warn":"ok"}/>
+      <Bullet label="Drawdown from peak" shown={drawdown===null?"—":`${drawdown.toFixed(2)}% of 5% limit`} fill={drawdown} limit={5} mode="max" state={drawdown===null?"na":drawdown>5?"bad":drawdown>4?"warn":"ok"}/>
+      <Bullet label="Completed trades" shown={`${done} of 20 target`} fill={done} limit={20} mode="min" state={done>=20?"ok":"na"}/>
+    </div>
+  </Panel>;
+}
+
+function OwnerHero({report,chip,gain,total,daily}:{report:PublicAssessment;chip:React.ReactNode;gain:number|null;total:number|null;daily:number|null}) {
+  const {snapshot,initial}=report;
+  const equity=Number(snapshot?.equity), cash=Number(snapshot?.cash);
+  const cashPct=snapshot&&equity>0&&Number.isFinite(cash)?100*cash/equity:null;
+  const cards=[
+    {label:"Gain or loss",big:signed(gain),sub:percent(total)+" since start",tone:tone(gain),hue:"var(--green)"},
+    {label:"Available cash",big:value(snapshot?.cash),sub:cashPct===null?"—":`${cashPct.toFixed(1)}% of the portfolio`,tone:"",hue:"var(--gold)"},
+    {label:"Capital at work",big:cashPct===null?"—":value(equity-cash),sub:cashPct===null?"—":`${(100-cashPct).toFixed(1)}% invested`,tone:"",hue:"var(--sky)"},
+    {label:"Vs prior session",big:daily===null?"Pending":percent(daily),sub:"Latest broker observation",tone:tone(daily),hue:"var(--violet)"},
+  ];
+  return <section className="panel tile hero hero-own">
+    <div className="hero-top">
+      <div className="hero-value"><span>Executive overview · Mr Anand</span><strong>{value(snapshot?.equity)}</strong></div>
+      <div className="hero-chip">{chip}<small>Practice portfolio, started at {value(initial)}</small></div>
+    </div>
+    <div className="kpi-row">{cards.map(card=><div key={card.label} className="kpi" style={{"--hue":card.hue} as React.CSSProperties}>
+      <span>{card.label}</span><strong className={card.tone}>{card.big}</strong><small>{card.sub}</small></div>)}</div>
+    <div className="hero-chart">{report.series.length?<EquityChart series={report.series} variant="wealth"/>:<div className="chart-empty">{report.state==="unavailable"?"Portfolio data is temporarily unavailable.":"Awaiting the first broker observation."}</div>}</div>
+  </section>;
+}
+
+function Contributors({report}:{report:PublicAssessment}) {
+  const rows=[...report.contributions.filter(item=>Number(item.pnl)>=0).slice(0,4),...report.contributions.filter(item=>Number(item.pnl)<0).slice(-4).reverse()];
+  return <Panel title="Contributors and detractors" note="By symbol">{rows.length?<div className="score">
+    {rows.map(item=><div key={item.symbol}><span>{item.symbol}</span><strong className={tone(Number(item.pnl))}>{signed(Number(item.pnl))}</strong></div>)}</div>
+    :<p className="empty">No position or closed trade has contributed yet. The first fill will appear here with its profit or loss.</p>}</Panel>;
+}
+
+function Protections() {
+  return <Panel title="How capital is protected"><ul className="plain-list checks">
+    <li>No single stock may exceed 10% of the portfolio.</li><li>A 25% cash reserve is always kept, so cash never runs out.</li>
+    <li>Every position is sold within three trading days.</li><li>Each purchase is tied to a public news event and a written reason.</li></ul></Panel>;
+}
+
 function ExecutiveBrief({report}:{report:PublicAssessment}) {
   const {snapshot,totals}=report;
   const facts=snapshot?{equity:Number(snapshot.equity),cash:Number(snapshot.cash),completed:Number(totals?.completed??0),
@@ -278,26 +333,17 @@ export default async function AssessmentPage({params}:{params:Promise<{view:stri
   </AssessmentShell>;
 
   if (owner) return <AssessmentShell view="owner" market={market} fresh={fresh}>
-    <header className="ac-head editorial">
-      <div className="ac-value"><span>Executive wealth overview · Mr Anand</span><strong>{value(snapshot?.equity)}</strong>{chip}
-        <small>Practice portfolio, started at {value(initial)}</small></div>
-      <Strip items={[
-        {label:"Gained or lost",amount:signed(gain),tone:tone(gain)},
-        {label:"Available cash",amount:value(snapshot?.cash)},
-        {label:"Realized / unrealized",amount:snapshot?`${value(totals?.realized)} / ${value(snapshot.unrealized)}`:"—"},
-      ]}/>
-    </header>
     {report.state==="unavailable"&&<p className="empty" role="status">Portfolio data is temporarily unavailable.</p>}
-    <ExecutiveBrief report={report}/>
-    <div className="ac-grid">
-      <div className="c8"><Equity report={report} wealth/></div><div className="c4"><Allocation report={report} title="Where the capital sits"/></div>
-      <div className="c5"><Risk report={report}/></div>
-      <div className="c4"><Panel title="Contributors and detractors" note="By symbol">{report.contributions.length?<div className="score">
-        {[...report.contributions.filter(item=>Number(item.pnl)>=0).slice(0,4),...report.contributions.filter(item=>Number(item.pnl)<0).slice(-4).reverse()].map(item=><div key={item.symbol}>
-          <span>{item.symbol}</span><strong className={tone(Number(item.pnl))}>{signed(Number(item.pnl))}</strong></div>)}</div>
-        :<p className="empty">No position or closed trade has contributed yet.</p>}</Panel></div>
-      <div className="c3"><Progress report={report}/></div>
-      <div className="c12"><Ledger report={report} detailed={false}/></div>
+    <div className="bento-own">
+      <div className="o-hero"><OwnerHero report={report} chip={chip} gain={gain} total={total} daily={daily}/></div>
+      <div className="o-brief"><ExecutiveBrief report={report}/></div>
+      <div className="o-guard"><Guardrails report={report}/></div>
+      <div className="o-alloc"><Allocation report={report} title="Where the capital sits"/></div>
+      <div className="o-prog"><Progress report={report}/></div>
+      <div className="o-contrib"><Contributors report={report}/></div>
+      <div className="o-cost"><Costs report={report}/></div>
+      <div className="o-protect"><Protections/></div>
+      <div className="o-ledger"><Ledger report={report} detailed={false}/></div>
     </div>
   </AssessmentShell>;
 
