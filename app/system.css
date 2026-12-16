@@ -331,3 +331,33 @@
 .ac .donut {grid-template-columns:148px minmax(0,1fr);}.ac .donut-chart {height:148px;}
 .ac .donut-chart {container-type:inline-size;}
 .ac .bento-inv .t-alloc .donut-center strong,.ac .donut-center strong {font-size:max(10px,9.6cqw);letter-spacing:-.03em;}
+
+/* Executive colour system: a second set of hues for categories, so charts and groups read at a glance. */
+.ac {--sky:#5aa9ff;--amber:#f2b45c;--coral:#ef7f8e;--violet:#a798ff;}
+:root[data-theme="light"] .ac {--sky:#1f6fd1;--amber:#b87513;--coral:#c6485a;--violet:#6a58d6;}
+.ac .rail-admin {margin-top:6px;color:var(--dim);}
+.ac .rail-admin:hover {color:var(--text);}
+.ac .rail-links nav:nth-of-type(1) a svg {color:color-mix(in srgb,var(--gold) 80%,var(--muted));}
+.ac .rail-links nav:nth-of-type(2) a svg {color:color-mix(in srgb,var(--sky) 80%,var(--muted));}
+.ac .rail-links nav:nth-of-type(3) a svg {color:color-mix(in srgb,var(--green) 80%,var(--muted));}
+.ac .rail-links a[aria-current="page"] svg {color:var(--text);}
+.ac .rail-links nav:nth-of-type(1) a[aria-current="page"] {box-shadow:0 0 0 1px color-mix(in srgb,var(--gold) 35%,var(--rule));}
+.ac .rail-links nav:nth-of-type(2) a[aria-current="page"] {box-shadow:0 0 0 1px color-mix(in srgb,var(--sky) 40%,var(--rule));}
+.ac .rail-links nav:nth-of-type(3) a[aria-current="page"] {box-shadow:0 0 0 1px color-mix(in srgb,var(--green) 40%,var(--rule));}
+.ac .hero {background:radial-gradient(560px 220px at 100% 0,color-mix(in srgb,var(--green) 12%,transparent),transparent 70%),radial-gradient(460px 220px at 0 0,color-mix(in srgb,var(--gold) 11%,transparent),transparent 72%),radial-gradient(520px 200px at 50% 115%,color-mix(in srgb,var(--sky) 10%,transparent),transparent 70%),var(--raised);}
+.ac .metrics>div {position:relative;}
+.ac .metrics dt::before {content:"";display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:7px;vertical-align:1px;background:var(--dot,var(--dim));}
+.ac .metrics>div:nth-child(1) {--dot:var(--gold);}.ac .metrics>div:nth-child(2) {--dot:var(--sky);}.ac .metrics>div:nth-child(3) {--dot:var(--green);}
+.ac .metrics>div:nth-child(4) {--dot:var(--amber);}.ac .metrics>div:nth-child(5) {--dot:var(--violet);}
+.ac .funnel:not(.reasons)>div:nth-child(5n+1) u {background:linear-gradient(90deg,color-mix(in srgb,var(--sky) 45%,transparent),var(--sky));}
+.ac .funnel:not(.reasons)>div:nth-child(5n+2) u {background:linear-gradient(90deg,color-mix(in srgb,var(--violet) 45%,transparent),var(--violet));}
+.ac .funnel:not(.reasons)>div:nth-child(5n+3) u {background:linear-gradient(90deg,color-mix(in srgb,var(--amber) 45%,transparent),var(--amber));}
+.ac .funnel:not(.reasons)>div:nth-child(5n+4) u {background:linear-gradient(90deg,color-mix(in srgb,var(--green) 45%,transparent),var(--green));}
+.ac .funnel:not(.reasons)>div:nth-child(5n) u {background:linear-gradient(90deg,color-mix(in srgb,var(--gold) 45%,transparent),var(--gold));}
+.ac .funnel.reasons>div:nth-child(4n+1) u {background:linear-gradient(90deg,color-mix(in srgb,var(--coral) 45%,transparent),var(--coral));}
+.ac .funnel.reasons>div:nth-child(4n+2) u {background:linear-gradient(90deg,color-mix(in srgb,var(--amber) 45%,transparent),var(--amber));}
+.ac .funnel.reasons>div:nth-child(4n+3) u {background:linear-gradient(90deg,color-mix(in srgb,var(--sky) 45%,transparent),var(--sky));}
+.ac .funnel.reasons>div:nth-child(4n) u {background:linear-gradient(90deg,color-mix(in srgb,var(--violet) 45%,transparent),var(--violet));}
+.ac .panel-head h2 svg {color:var(--sky);}
+.ac .conf {color:var(--amber);}
+.ac .people a[aria-current="page"] {box-shadow:0 0 0 1px color-mix(in srgb,var(--gold) 40%,var(--rule));}

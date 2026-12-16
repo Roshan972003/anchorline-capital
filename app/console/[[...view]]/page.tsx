@@ -382,7 +382,7 @@ async function Operations({user}:{user:Identity}) {
 }
 export default async function Console({params,searchParams}:{params:Promise<{view?:string[]}>;searchParams:Promise<{policy?:string}>}) {
   const user=await identity();
-  if (!user) redirect("/");
+  if (!user) redirect("/admin");
   if (user.role==="reviewer") redirect("/assessment");
   const path=(await params).view??[];
   const [selected="overview",slug]=path;

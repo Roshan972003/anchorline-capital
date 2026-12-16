@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Activity, ArrowUpRight, ClipboardCheck, House, LayoutDashboard, Landmark, ListChecks, Mail, Newspaper, ShieldCheck } from "lucide-react";
+import { Activity, ArrowUpRight, ClipboardCheck, House, LayoutDashboard, Landmark, ListChecks, Lock, Mail, Newspaper, ShieldCheck } from "lucide-react";
 import { AnchorMark } from "@/app/anchor-mark";
 import { Workspace } from "@/app/workspace-tools";
 
@@ -31,9 +31,12 @@ export function AssessmentShell({view,market,fresh,children}:{view:ViewId;market
         <Icon size={16}/><span>{label}</span>
       </Link>)}
     </nav>)}</>}
-    footer={<a href="https://github.com/Roshan972003/anchorline-capital" title="Public GitHub repository" className="rail-external">
-      <ArrowUpRight size={16}/><span>GitHub repository</span>
-    </a>}
+    footer={<>
+      <a href="https://github.com/Roshan972003/anchorline-capital" title="Public GitHub repository" className="rail-external">
+        <ArrowUpRight size={16}/><span>GitHub repository</span>
+      </a>
+      <Link href="/admin" title="Admin login" className="rail-external rail-admin"><Lock size={15}/><span>Admin login</span></Link>
+    </>}
     topbar={<><span className="pill paper"><i/>Paper trading · simulated funds</span>{market}{fresh&&<span className="fresh">{fresh}</span>}
       <nav className="people" aria-label="Stakeholder view">{people.map(person=><Link key={person.id} href={person.href} aria-current={person.id===view?"page":undefined}>{person.label}</Link>)}</nav></>}>
     {children}
