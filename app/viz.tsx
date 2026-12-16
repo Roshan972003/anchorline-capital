@@ -10,7 +10,7 @@ export function Donut({parts,center,sub}:{parts:{name:string;value:number;color:
     <div className="donut-chart" role="img" aria-label={`${sub}: ${live.map(part=>`${part.name} ${money.format(part.value)}`).join(", ")||"no data"}`}>
       <ResponsiveContainer width="100%" height="100%" minWidth={0}>
         <PieChart>
-          <Pie data={live.length?live:[{name:"None",value:1,color:"var(--rule)"}]} dataKey="value" innerRadius="68%" outerRadius="96%" stroke="none" paddingAngle={live.length>1?2:0} isAnimationActive={false}>
+          <Pie data={live.length?live:[{name:"None",value:1,color:"var(--rule)"}]} dataKey="value" innerRadius="76%" outerRadius="98%" stroke="none" paddingAngle={live.length>1?2:0} isAnimationActive={false}>
             {(live.length?live:[{name:"None",value:1,color:"var(--rule)"}]).map(part=><Cell key={part.name} fill={part.color}/>)}
           </Pie>
           {live.length>0&&<Tooltip formatter={(value,name)=>[`${money.format(Number(value))} · ${(100*Number(value)/total).toFixed(1)}%`,String(name)]}

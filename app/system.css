@@ -327,4 +327,5 @@
 .ac .stream li.entry {background:linear-gradient(90deg,color-mix(in srgb,var(--green) 7%,transparent),transparent 60%);}
 .ac .gauge {width:124px;height:124px;}
 .ac .gauge-sub {font-size:7.5px;}
-.ac .donut-center strong {font-size:11px;letter-spacing:-.02em;}
+.ac .donut-center strong {font-size:11px;letter-spacing:-.03em;}
+.ac .donut {grid-template-columns:148px minmax(0,1fr);}.ac .donut-chart {height:148px;}
