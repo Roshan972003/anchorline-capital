@@ -314,3 +314,14 @@
   @keyframes hero-in {from {opacity:0;transform:translateY(8px);filter:blur(4px);} to {opacity:1;transform:none;filter:none;}}
 }
 @media (max-width:760px) {.ac .hero .chart-canvas {height:112px;}.ac .hero-value strong {font-size:clamp(38px,11vw,48px);}}
+
+/* Second polish pass: chart live point, richer bars, clearer stream states */
+.ac .live-pulse {fill:var(--chart-ink);opacity:.35;transform-box:fill-box;transform-origin:center;}
+@media (prefers-reduced-motion:no-preference) {.ac .live-pulse {animation:live-pulse 2.4s cubic-bezier(.16,1,.3,1) infinite;}@keyframes live-pulse {0% {transform:scale(1);opacity:.45;} 70%,100% {transform:scale(3.2);opacity:0;}}}
+.ac .funnel u {background:linear-gradient(90deg,color-mix(in srgb,var(--green) 45%,transparent),var(--green));}
+.ac .funnel.reasons u {background:linear-gradient(90deg,color-mix(in srgb,var(--gold) 45%,transparent),var(--gold));}
+.ac .funnel i,.ac .meter i {height:6px;box-shadow:0 1px 0 rgba(0,0,0,.35) inset;}
+.ac .gauge-value {font-size:30px;font-weight:250;}
+.ac .verdict.go {padding:1px 8px;border-radius:999px;background:color-mix(in srgb,var(--green) 14%,transparent);}
+.ac .stream li:not(.entry) .sym {color:var(--muted);}
+.ac .stream li.entry {background:linear-gradient(90deg,color-mix(in srgb,var(--green) 7%,transparent),transparent 60%);}

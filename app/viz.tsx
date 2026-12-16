@@ -25,13 +25,17 @@ export function Donut({parts,center,sub}:{parts:{name:string;value:number;color:
 }
 
 export function Ring({value,max,label}:{value:number;max:number;label:string}) {
-  const radius=40;
-  const circumference=2*Math.PI*radius;
-  const share=Math.min(1,value/max);
+  // One tick per trade toward the goal: the target is readable at a glance, even at zero.
+  const count=Math.max(1,Math.round(max));
+  const done=Math.min(count,Math.max(0,Math.floor(value)));
+  const gap=2.6, span=360/count;
+  const arc=(index:number)=>{
+    const start=(-90+index*span+gap/2)*Math.PI/180, end=(-90+(index+1)*span-gap/2)*Math.PI/180, r=40;
+    return `M ${50+r*Math.cos(start)} ${50+r*Math.sin(start)} A ${r} ${r} 0 0 1 ${50+r*Math.cos(end)} ${50+r*Math.sin(end)}`;
+  };
   return <svg className="gauge" viewBox="0 0 100 100" role="img" aria-label={`${value} of ${max} ${label}`}>
-    <circle cx="50" cy="50" r={radius} fill="none" stroke="var(--rule)" strokeWidth="8"/>
-    <circle cx="50" cy="50" r={radius} fill="none" stroke="var(--gold)" strokeWidth="8" strokeLinecap="round"
-      strokeDasharray={`${share*circumference} ${circumference}`} transform="rotate(-90 50 50)"/>
+    {Array.from({length:count},(_,index)=><path key={index} d={arc(index)} fill="none" strokeWidth="7" strokeLinecap="butt"
+      stroke={index<done?"var(--gold)":"var(--rule)"}/>)}
     <text x="50" y="50" textAnchor="middle" dominantBaseline="central" className="gauge-value">{value}</text>
     <text x="50" y="68" textAnchor="middle" className="gauge-sub">of {max}</text>
   </svg>;

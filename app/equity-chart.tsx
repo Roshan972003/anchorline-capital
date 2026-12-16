@@ -1,6 +1,6 @@
 "use client";
 import { useId, useState } from "react";
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Area, AreaChart, CartesianGrid, ReferenceDot, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 const axisDate=new Intl.DateTimeFormat("en-IN",{timeZone:"Asia/Kolkata",month:"short",day:"numeric",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
 const money=new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits:2});
@@ -38,6 +38,8 @@ export function EquityChart({series,variant="market"}:{series:{at:string;value:n
             ticks={flat?[low-padding,low,high+padding]:undefined}/>
           <Tooltip labelFormatter={value=>axisDate.format(new Date(String(value)))+" IST"} formatter={value=>[money.format(Number(value)),"Equity"]}
             contentStyle={{background:"var(--surface-strong)",border:"1px solid var(--rule)",borderRadius:4,color:"var(--text)"}} itemStyle={{color:"var(--chart-ink)"}}/>
+          <ReferenceDot x={latest.at} y={latest.value} ifOverflow="visible" shape={({cx,cy}:{cx?:number;cy?:number})=>
+            <g><circle className="live-pulse" cx={cx} cy={cy} r={4}/><circle cx={cx} cy={cy} r={4} fill="var(--chart-ink)" stroke="var(--surface)" strokeWidth={2}/></g>}/>
           <Area dataKey="value" type="linear" isAnimationActive={false} fill={`url(#${id})`} strokeWidth={2} stroke="var(--chart-ink)" dot={points.length===1}/>
         </AreaChart>
       </ResponsiveContainer>
