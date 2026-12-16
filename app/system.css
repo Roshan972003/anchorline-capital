@@ -278,3 +278,39 @@
   .ac .donut-legend li {grid-template-columns:8px 1fr;}.ac .donut-legend b {grid-column:2;}
   .stream-tile .panel-head .subtle {display:none;}
 }
+
+/* Polish pass: depth, atmosphere and browser surfaces. Layout, content and behaviour are unchanged. */
+.ac {
+  --page-glow:radial-gradient(900px 420px at 78% -8%,rgba(214,187,135,.075),transparent 70%),radial-gradient(760px 380px at 8% 0,rgba(53,214,174,.05),transparent 72%);
+  --lift:linear-gradient(180deg,rgba(255,255,255,.028),rgba(255,255,255,0) 46%);
+  --shadow:0 1px 0 var(--hi) inset,0 1px 2px rgba(0,0,0,.5),0 22px 44px -30px rgba(0,0,0,.95);
+  scrollbar-color:rgba(255,255,255,.16) transparent;scrollbar-width:thin;
+}
+:root[data-theme="light"] .ac {--page-glow:radial-gradient(900px 420px at 78% -8%,rgba(143,114,50,.07),transparent 70%);--lift:linear-gradient(180deg,rgba(255,255,255,.9),rgba(255,255,255,0) 60%);scrollbar-color:rgba(12,16,28,.22) transparent;}
+.ac.workspace {background:var(--page-glow),var(--page);background-attachment:fixed;}
+.ac .panel,.ac .tile {background:var(--lift),var(--surface);transition:border-color .2s ease;}
+.ac .panel:hover,.ac .tile:hover {border-color:color-mix(in srgb,var(--gold) 22%,var(--rule));}
+.ac .panel-head {background:linear-gradient(180deg,rgba(255,255,255,.02),transparent);}
+.ac .panel-head h2 {letter-spacing:-.012em;}
+.ac .hero {background:radial-gradient(560px 220px at 100% 0,color-mix(in srgb,var(--green) 9%,transparent),transparent 70%),radial-gradient(420px 200px at 0 0,color-mix(in srgb,var(--gold) 9%,transparent),transparent 72%),var(--raised);border-color:color-mix(in srgb,var(--gold) 20%,var(--rule));}
+.ac .hero-value strong {font-size:clamp(44px,4.4vw,64px);letter-spacing:-.05em;font-weight:250;}
+.ac .hero-value span {letter-spacing:.01em;}
+.ac .metrics dd {font-size:16.5px;}
+.ac .metrics dt {letter-spacing:.01em;}
+.ac .hero .chart-canvas {height:132px;}
+.ac .chip.up,.ac .chip.down {font-weight:600;}
+.ac .stream li {transition:background-color .18s ease;}
+.ac .stream li:hover {background:var(--hi);}
+.ac .sym {font-variant-numeric:tabular-nums;letter-spacing:.02em;}
+.ac .bar,.ac .funnel .bar {border-radius:999px;}
+.ac ::selection {background:color-mix(in srgb,var(--gold) 38%,transparent);color:var(--text);}
+.ac ::-webkit-scrollbar {width:10px;height:10px;}
+.ac ::-webkit-scrollbar-thumb {background:rgba(255,255,255,.14);border-radius:999px;border:3px solid transparent;background-clip:content-box;}
+.ac ::-webkit-scrollbar-thumb:hover {background:rgba(255,255,255,.26);background-clip:content-box;}
+.ac a:focus-visible,.ac button:focus-visible,.ac input:focus-visible,.ac select:focus-visible {outline:2px solid var(--gold);outline-offset:2px;border-radius:8px;}
+.ac .rail-links a[aria-current="page"] {box-shadow:0 0 0 1px var(--rule),0 8px 20px -14px rgba(214,187,135,.35);}
+@media (prefers-reduced-motion:no-preference) {
+  .ac .hero {animation:hero-in .7s cubic-bezier(.16,1,.3,1) both;}
+  @keyframes hero-in {from {opacity:0;transform:translateY(8px);filter:blur(4px);} to {opacity:1;transform:none;filter:none;}}
+}
+@media (max-width:760px) {.ac .hero .chart-canvas {height:112px;}.ac .hero-value strong {font-size:clamp(38px,11vw,48px);}}
