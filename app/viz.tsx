@@ -35,8 +35,8 @@ export function Ring({value,max,label}:{value:number;max:number;label:string}) {
   };
   return <svg className="gauge" viewBox="0 0 100 100" role="img" aria-label={`${value} of ${max} ${label}`}>
     {Array.from({length:count},(_,index)=><path key={index} d={arc(index)} fill="none" strokeWidth="7" strokeLinecap="butt"
-      stroke={index<done?"var(--gold)":"var(--rule)"}/>)}
-    <text x="50" y="50" textAnchor="middle" dominantBaseline="central" className="gauge-value">{value}</text>
-    <text x="50" y="68" textAnchor="middle" className="gauge-sub">of {max}</text>
+      stroke={index<done?"var(--gold)":"color-mix(in srgb,var(--text) 16%,transparent)"}/>)}
+    <text x="50" y="45" textAnchor="middle" dominantBaseline="central" className="gauge-value">{value}</text>
+    <text x="50" y="66" textAnchor="middle" className="gauge-sub">of {max}</text>
   </svg>;
 }

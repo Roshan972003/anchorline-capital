@@ -325,3 +325,6 @@
 .ac .verdict.go {padding:1px 8px;border-radius:999px;background:color-mix(in srgb,var(--green) 14%,transparent);}
 .ac .stream li:not(.entry) .sym {color:var(--muted);}
 .ac .stream li.entry {background:linear-gradient(90deg,color-mix(in srgb,var(--green) 7%,transparent),transparent 60%);}
+.ac .gauge {width:124px;height:124px;}
+.ac .gauge-sub {font-size:7.5px;}
+.ac .donut-center strong {font-size:11px;letter-spacing:-.02em;}
