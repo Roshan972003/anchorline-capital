@@ -403,3 +403,21 @@
   .ac .o-guard,.ac .o-alloc,.ac .o-prog,.ac .o-contrib,.ac .o-cost,.ac .o-protect {grid-column:1/13;}
   .ac .kpi-row {grid-template-columns:repeat(2,minmax(0,1fr));padding:12px 14px 2px;}
 }
+
+/* Atmosphere: a living backdrop behind the tiles (measuring-paper dots, four slow colour fields). */
+.ac.workspace {isolation:isolate;background:var(--page);}
+.ac.workspace::before {content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background-image:radial-gradient(circle at 1px 1px,rgba(255,255,255,.085) 1px,transparent 1.4px);background-size:24px 24px;
+  -webkit-mask-image:radial-gradient(ellipse 85% 70% at 55% 0,#000 20%,transparent 78%);mask-image:radial-gradient(ellipse 85% 70% at 55% 0,#000 20%,transparent 78%);}
+.ac.workspace::after {content:"";position:fixed;inset:-25%;z-index:-1;pointer-events:none;will-change:transform;
+  background:radial-gradient(38% 34% at 22% 16%,rgba(214,187,135,.17),transparent 70%),radial-gradient(34% 30% at 80% 10%,rgba(90,169,255,.15),transparent 70%),
+    radial-gradient(36% 32% at 72% 78%,rgba(53,214,174,.12),transparent 72%),radial-gradient(30% 28% at 12% 85%,rgba(167,152,255,.12),transparent 72%);}
+:root[data-theme="light"] .ac.workspace::before {background-image:radial-gradient(circle at 1px 1px,rgba(12,16,28,.10) 1px,transparent 1.4px);}
+:root[data-theme="light"] .ac.workspace::after {background:radial-gradient(38% 34% at 22% 16%,rgba(143,114,50,.14),transparent 70%),radial-gradient(34% 30% at 80% 10%,rgba(31,111,209,.12),transparent 70%),
+    radial-gradient(36% 32% at 72% 78%,rgba(10,143,110,.10),transparent 72%),radial-gradient(30% 28% at 12% 85%,rgba(106,88,214,.09),transparent 72%);}
+@media (prefers-reduced-motion:no-preference) {
+  .ac.workspace::after {animation:aurora 38s ease-in-out infinite alternate;}
+  @keyframes aurora {from {transform:translate3d(-2%,-1.5%,0) scale(1);} to {transform:translate3d(2.5%,2%,0) scale(1.06);}}
+}
+.ac .panel,.ac .tile {background:var(--lift),color-mix(in srgb,var(--surface) 90%,transparent);}
+.ac .workspace-rail {background:color-mix(in srgb,var(--nav) 92%,transparent);}
