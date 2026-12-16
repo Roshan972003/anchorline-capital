@@ -72,3 +72,18 @@ Presentation-only release: a shared design system (`app/system.css`, scoped to `
 ### Frontend recomposition (December 15, night IST)
 
 Replaced the stacked-card dashboard with an analytical bento composition: Geist typography; obsidian, graphite and platinum layering with champagne reserved for identity; an integrated hero tile (value, instrument row and compact chart), allocation donut, prominent AI intelligence stream with evidence links and reasons, risk monitor, pilot gauge, discovery funnel, rejection-reason bars, system and agent activity, ledger, pilot days and cost. Owner and Family keep distinct editorial and private-banking compositions on the same system. Presentation only: no trading, schema, API, Gmail, QStash or flag changes. Rollback checkpoint: `b1803fd`.
+
+### December 16 trading intelligence audit
+
+**December 15 (UTC day, production records).** News 238 (prnewswire 102, globenewswire 98, businesswire 35, sec.gov 3); unique symbols 220; filtered 116, abstained 121, candidate 1. Gemini calls 31 (98,755 input and 10,648 output tokens, $0.056 list estimate, 7 failures). Signals 15. Decisions: could not verify 65, no supported company claim 44, excerpt does not support a long entry 14, liquidity 1, ineligible security 1. Order intents, orders, fills, positions, outcomes: all 0. Equity $100,000.00 in 246 snapshots, 246 of 247 reconciled to Alpaca (the first, taken before execution was armed, was unmatched). Scheduler 288 of 288 OK. The Alpaca keys are write-only in Vercel, so reconciliation evidence is production's own records, not a direct query from this machine.
+
+**Sample audit (18 rejected articles against live source pages).**
+- Correct abstentions: tickers that were only mentioned (SOFI/THTA distribution, SLAB/Thread Group, TTWO/Blacknut, LPLA adviser hire, WIX/Bluevine, VOD/Pairpoint, AMGN/Teva biosimilar). The Alpaca symbols list includes mentioned companies, so these are not issuer events.
+- Publisher access: PR Newswire pages returned 403 to the serverless host in 115 fetches (200 from a home IP), including GRAL FDA premarket approval, a genuine catalyst we could not verify. Not bypassed.
+- False negatives in our rules: 13 of 15 verified signals (direction up, confidence 90 to 100) were rejected only by a keyword whitelist that ignored definitive events: "entered into a five-year agreement" (ELAB), "exclusive agreement" (AUUD), "positive interim Phase 2a data" (ABSI).
+- Gemini format failures: 7 of 31 calls returned only over-length excerpts.
+- No timing, quote or software defects found; the entry guards (asset-name match, confidence minimum, credibility, spread, exposure, cash) were not changed.
+
+**Fixes (lib/evidence.ts, tests).** Added high-precision definitive-event phrases (signed agreements, met primary endpoint, positive interim or topline data, granted approval, purchase orders) to the entry test; launches stay excluded and tentative wording still blocks. Added length bounds to the Gemini response schema. SEC filings are checked first for issuers whose PR Newswire or Business Wire release cannot be read. No confidence threshold, risk limit or evidence rule was relaxed.
+
+**Verification.** 21 of 21 unit tests (4 new assertions). Isolated PostgreSQL: 10 of 11; the daily-report fixture test fails because its fills use the real clock and the test now runs on a later day than the fixed report date (also fails on the unmodified code); it needs a date-pinned fixture and is not a production defect. Signed-out checks: every dashboard page returns 200, no console errors, no NaN or undefined text. Flags unchanged: paper execution, email delivery and faculty report mode are true, true and faculty.

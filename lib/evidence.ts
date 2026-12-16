@@ -100,6 +100,7 @@ const catalystTopics = [
 ];
 const hasCatalyst = (value:string) => catalystTopics.some(topic=>topic.test(value));
 const bullishFact = /\b(beat[s]?|ahead of|above expectations|exceeds?|rais(e[sd]?|ing)|increas(e[sd]?|ing)|record revenue|wins?|award(ed|s)?|secured?|select(ed|s)|approv(ed|al)|clear(ed|ance)|to be acquired|bought)\b/i;
+const definitiveEvent = /\b(?:entered into|signed|executed)\b[^.]{0,90}\b(?:agreements?|contracts?)\b|\bmet (?:its |the )?primary endpoint\b|\bpositive\b[^.]{0,60}\b(?:topline|interim|phase [1-4]\w*|trial|clinical)\b[^.]{0,40}\b(?:data|results?)\b|\bgrant(?:ed|s)\b[^.]{0,50}\b(?:approval|clearance|authori[sz]ation)\b|\bpurchase orders?\b/i;
 const tentativeOrContrary = /\b(rumou?rs?|could|may|might|denied|not|reject(ed|s|ion)?|miss(ed|es)?|cut(s)?|lower(s|ed)?|withdraw(n|s)?|fraud|investigat(e|ion))\b/i;
 export type Evidence = {analysis_status?:string;id:string;content_hash:string;source:string;headline:string;body:string;url:string;published_at:Date;symbols:string[];metadata:{company?:string}};
 const interpretation = z.strictObject({
@@ -144,7 +145,7 @@ export function explicitlyCorrected(headline:string,body:string) {
 }
 export function supportsEntry(claim:Interpretation) {
   return claim.direction === "up" && !["macro","other"].includes(claim.category) &&
-    bullishFact.test(claim.excerpt) && !tentativeOrContrary.test(claim.excerpt);
+    (bullishFact.test(claim.excerpt) || definitiveEvent.test(claim.excerpt)) && !tentativeOrContrary.test(claim.excerpt);
 }
 function newsRecord(article:NewsArticle) {
   const url = evidenceURL(article.url);
@@ -217,6 +218,7 @@ export async function ingestNews(db:DB, broker:PaperBroker, now:Date) {
   let token: string|undefined;
   let stored = 0;
   const secSymbols = new Set<string>();
+  const priority:string[] = [];
   for (let page=0;page<3;page++) {
     const result = await broker.news(start,token);
     for (const article of result.news || []) {
@@ -224,13 +226,16 @@ export async function ingestNews(db:DB, broker:PaperBroker, now:Date) {
       if (!item) continue;
       await saveNews(db,item);
       stored++;
-      if (item.symbols.length === 1 && hasCatalyst(item.headline)) secSymbols.add(item.symbols[0]);
+      if (item.symbols.length === 1 && hasCatalyst(item.headline)) {
+        if (/(^|\.)(prnewswire|businesswire)\.com$/.test(item.source)) { secSymbols.delete(item.symbols[0]); priority.push(item.symbols[0]); }
+        else if (!priority.includes(item.symbols[0])) secSymbols.add(item.symbols[0]);
+      }
     }
     token=result.next_page_token;
     if (!token) break;
   }
-  const sec = await ingestSec(db,[...secSymbols],now).then(filings=>({filings,error:null})).catch(error=>({filings:0,error:safeError(error)}));
-  return {newsObserved:stored,secFilings:sec.filings,secError:sec.error,secSymbols:Math.min(4,secSymbols.size),
+  const sec = await ingestSec(db,[...new Set([...priority,...secSymbols])],now).then(filings=>({filings,error:null})).catch(error=>({filings:0,error:safeError(error)}));
+  return {newsObserved:stored,secFilings:sec.filings,secError:sec.error,secSymbols:Math.min(4,new Set([...priority,...secSymbols]).size),
     secConfigured:Boolean(process.env.SEC_USER_AGENT),feedPageCapReached:Boolean(token)};
 }
 
@@ -239,7 +244,7 @@ const claimSchema = {
   properties:{id:{type:"string",description:"Copy the input ID exactly."},
     symbol:{type:"string",description:"Copy the input symbol exactly."},
     company:{type:"string",description:"Company named in the excerpt."},
-    excerpt:{type:"string",description:"Exact contiguous publisher quote, 24 to 320 characters, naming the company and catalyst."},
+    excerpt:{type:"string",minLength:24,maxLength:320,description:"Exact contiguous publisher quote, 24 to 320 characters, naming the company and catalyst."},
     category:{type:"string",enum:categories},direction:{type:"string",enum:["up","down","uncertain"]},
     confidence:{type:"integer",minimum:0,maximum:100},
     horizon:{type:"integer",minimum:1,maximum:3},risks:{type:"array",minItems:1,maxItems:4,

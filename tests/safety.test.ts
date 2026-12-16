@@ -140,6 +140,10 @@ test("missing, stale or mismatched evidence cannot be promoted",()=>{
   assert.equal(verifyClaim(article,{...claim,excerpt:"Northstar increases its dividend by 500%"},article.body,now),false);
   assert.equal(verifyClaim(article,{...claim,symbol:"OTHER"},article.body,now),false);
   assert.equal(supportsEntry({...claim,excerpt:"Northstar might win a battery contract"}),false);
+  assert.equal(supportsEntry({...claim,category:"contract",excerpt:"Northstar has entered into a five-year supply agreement with a utility"}),true);
+  assert.equal(supportsEntry({...claim,category:"regulatory",excerpt:"Northstar reported positive interim Phase 2a data from its trial"}),true);
+  assert.equal(supportsEntry({...claim,excerpt:"Northstar launched a new platform for banks"}),false);
+  assert.equal(supportsEntry({...claim,category:"contract",excerpt:"Northstar may enter into an agreement with a utility"}),false);
   assert.ok(companyMatches("Northstar Corporation Common Stock","Northstar Corp"));
   assert.ok(!companyMatches("Different Holdings","Northstar Corp"));
   assert.equal(evidenceURL("https://www.benzinga.com.at.tld/story"),null);

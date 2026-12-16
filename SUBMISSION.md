@@ -36,6 +36,9 @@ Next.js on Vercel; Neon PostgreSQL as the system of record; Alpaca Paper for ord
 - All dashboard views reachable anonymously, including light theme and mobile width.
 - 21 of 21 unit tests and 10 of 10 isolated PostgreSQL integration tests passed.
 
+## December 15 session audit (production records)
+238 wire articles collected (220 symbols), 116 filtered before analysis, 121 abstained, 1 candidate. 31 Gemini calls (about $0.056 at list price, 7 failed on output format and were retried). 15 verified signals; 0 qualified entries: the one candidate was rejected by the asset-name guard (the issuer in the release was not the tagged security) and the liquidity gate. 0 order intents, orders, fills, positions or completed trades; equity stayed $100,000.00. Scheduler: 288 of 288 deliveries OK; 6 news runs failed on Gemini output format and 17 inbox runs on Gmail connection timeouts, all retried successfully. Details are in STATUS.md.
+
 ## Pending pilot outcomes
 Not yet observed and not claimed: twenty completed round trips, the first genuine faculty report, a faculty-authored policy email, final December 18 exits and final performance. Completed trades are counted only from reconciled broker fills.
 
@@ -46,7 +49,8 @@ December 14 was a missed live session: the system was not trading-enabled that d
 The brief states December 13 EoD. The submission deadline communicated to the team was December 15 midnight IST. Both are recorded.
 
 ## Known limitations
-- Some publishers return HTTP 403, so those articles are recorded as unverifiable abstentions; access restrictions are not bypassed.
+- PR Newswire returns HTTP 403 to the serverless host (57 of 65 unverifiable abstentions on December 15, including an FDA approval); access restrictions are not bypassed, and SEC filings for those issuers are now checked first.
+- Zero trades on December 15 was not forced; the brief allows a quiet day with a written report, but twenty completed trades by December 18 may not be reached.
 - Only about one in five fetched articles passes the evidence rules; low trade counts on quiet days are expected.
 - Model costs are list-price estimates from measured tokens; platform invoices are not included.
 - No benchmark comparison, because no aligned index series is available.
