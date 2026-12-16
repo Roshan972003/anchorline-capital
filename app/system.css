@@ -428,3 +428,7 @@
 .ac.workspace::after {background:radial-gradient(42% 38% at 18% 12%,rgba(214,187,135,.42),transparent 70%),radial-gradient(38% 34% at 84% 6%,rgba(90,169,255,.40),transparent 70%),
     radial-gradient(40% 36% at 76% 82%,rgba(53,214,174,.32),transparent 72%),radial-gradient(34% 32% at 8% 90%,rgba(167,152,255,.32),transparent 72%);}
 .ac .panel,.ac .tile {background:var(--lift),color-mix(in srgb,var(--surface) 70%,transparent);}
+
+/* Contrast fixes: tertiary text and light-theme accents reach 4.5:1 for small text. */
+.ac {--dim:#7c8496;}
+:root[data-theme="light"] .ac {--dim:#646c7d;--green:#087a5e;--chart-ink:#087a5e;--gold:#7d6226;--amber:#96600c;}
