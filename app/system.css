@@ -421,3 +421,7 @@
 }
 .ac .panel,.ac .tile {background:var(--lift),color-mix(in srgb,var(--surface) 90%,transparent);}
 .ac .workspace-rail {background:color-mix(in srgb,var(--nav) 92%,transparent);}
+.ac.workspace::after {background:radial-gradient(40% 36% at 20% 14%,rgba(214,187,135,.30),transparent 70%),radial-gradient(36% 32% at 82% 8%,rgba(90,169,255,.28),transparent 70%),
+    radial-gradient(38% 34% at 74% 80%,rgba(53,214,174,.22),transparent 72%),radial-gradient(32% 30% at 10% 88%,rgba(167,152,255,.22),transparent 72%);}
+.ac .panel,.ac .tile {background:var(--lift),color-mix(in srgb,var(--surface) 78%,transparent);}
+:root[data-theme="light"] .ac .panel,:root[data-theme="light"] .ac .tile {background:var(--lift),color-mix(in srgb,var(--surface) 86%,transparent);}
