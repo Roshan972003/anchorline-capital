@@ -122,3 +122,8 @@ Replaced the stacked-card dashboard with an analytical bento composition: Geist 
 ## Dec 16 authorization review (46dd043)
 - Source review of every API route: policy, provider-check and sign-out require a same-origin request; policy and provider-check also require a session whose role is Investment (and the configured Super Admin); Gmail authorization requires the same role and a matching state actor; exports require a session and the Investment role; scheduler routes require a bearer secret or a verified QStash signature (validation routes: QStash only). No defects found and no application code changed.
 - Added isolated tests (tests/authorization.test.ts) that call the real handlers with no database or cookies: foreign or missing Origin gives 403, a same-origin request without a session fails closed, unsigned scheduler calls give 401/403, exports without a session are denied. No state-changing request was sent to production.
+
+## Dec 16 final visual QA and frontend freeze
+- Checked Investment Head, Owner, Family and Intelligence in dark and light themes at 1440 px: no overlap, no clipping, no horizontal scroll, charts render, navigation and controls work. One defect fixed: tertiary text and some light-theme accents were below 4.5:1 and were darkened or lightened accordingly.
+- Animations are declared only inside prefers-reduced-motion: no-preference; the two always-on indicators have explicit reduce rules.
+- Frontend development is frozen after this release.
