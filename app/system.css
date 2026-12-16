@@ -329,3 +329,5 @@
 .ac .gauge-sub {font-size:7.5px;}
 .ac .donut-center strong {font-size:11px;letter-spacing:-.03em;}
 .ac .donut {grid-template-columns:148px minmax(0,1fr);}.ac .donut-chart {height:148px;}
+.ac .donut-chart {container-type:inline-size;}
+.ac .bento-inv .t-alloc .donut-center strong,.ac .donut-center strong {font-size:max(10px,9.6cqw);letter-spacing:-.03em;}
