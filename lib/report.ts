@@ -2,7 +2,7 @@ import type { PaperBroker, Session } from "./alpaca";
 import { FACULTY, INITIAL_CAPITAL, IST, mailEnabled, PILOT_END, PILOT_START, sessionDate } from "./config";
 import type { DB } from "./db";
 import { escapeHTML, mailboxAccess, reportTestRecipient, sendOnce } from "./gmail";
-import { evidenceURL } from "./evidence";
+import { articleURL, evidenceURL } from "./evidence";
 import { sessionTime } from "./risk";
 
 export function reportWindow(session:Session,now:Date) {
@@ -44,16 +44,17 @@ export async function dailyReport(db:DB,broker:PaperBroker,now:Date,preview=fals
       WHERE name IN ('trading','inbox','news') ORDER BY name,started_at DESC`);
   const rejections=await db.query<{reason:string;n:string}>(`SELECT reason,count(*) n FROM decisions WHERE NOT accepted AND
       decided_at>=$1 GROUP BY reason ORDER BY count(*) DESC,reason LIMIT 5`,[new Date(+now-24*3600_000)]);
-  const reviewed=await db.query<{symbol:string;headline:string;url:string;analysis_status:string;published_at:Date;tier:string|null}>(`
-    SELECT DISTINCT ON (s.symbol) s.symbol,n.headline,n.url,n.analysis_status,n.published_at,s.detail->>'evidenceTier' AS tier
+  const reviewed=await db.query<{symbol:string;id:string;headline:string;url:string;analysis_status:string;published_at:Date;tier:string|null}>(`
+    SELECT DISTINCT ON (s.symbol) s.symbol,n.id,n.headline,n.url,n.analysis_status,n.published_at,s.detail->>'evidenceTier' AS tier
     FROM signals s JOIN news n ON n.id=s.news_id AND n.content_hash=s.content_hash
     WHERE n.analysis_status IN ('candidate','abstained') AND n.published_at BETWEEN $1 AND $2 AND s.created_at <= $2
       AND NOT EXISTS (SELECT 1 FROM news newer WHERE newer.id=n.id AND newer.observed_at>n.observed_at)
     ORDER BY s.symbol,n.published_at DESC
   `,[new Date(+now-24*3600_000),now]);
   const evidence=reviewed.rows.sort((a,b)=>+b.published_at-+a.published_at).slice(0,4).flatMap(item=>{
-    const url=evidenceURL(item.url)?.href;
-    return url ? [{line:`${item.symbol} · ${item.headline} · ${item.analysis_status==="candidate"?"Awaiting market and risk checks":"Abstained"}${item.tier==="feed"?" · Alpaca News copy (wire page unreadable by the server)":""}`,url}] : [];
+    const url=articleURL(item.url)?.href;
+    if (!url && item.tier!=="feed") return [];
+    return [{line:`${item.symbol} · ${item.headline} · ${item.analysis_status==="candidate"?"Awaiting market and risk checks":"Abstained"}${item.tier==="feed"?` · Alpaca News copy, ref ${item.id}${url?"":" (original wire page not available)"}`:""}`,url}];
   });
   const observed=snapshot.rows[0];
   const last=outcomes.rows[0];
@@ -90,7 +91,7 @@ export async function dailyReport(db:DB,broker:PaperBroker,now:Date,preview=fals
   const plain=[`Anchorline Capital • ${date} US market session`,...facts.map(([label,value])=>`${label}: ${value}`),
     "", "Open positions",...(open.length?open:[observed?"None recorded":"Unavailable"]), "", "Activity",
     ...(activity.length?activity.map((line,i)=>line+(fills.rows[i].url?" "+fills.rows[i].url:"")):[quiet]),
-    "", "Reviewed news",...(evidence.length?evidence.map(item=>item.line+" "+item.url):["No recently verified news in this reporting window."]),
+    "", "Reviewed news",...(evidence.length?evidence.map(item=>item.line+(item.url?" "+item.url:"")):["No recently verified news in this reporting window."]),
     "", "Earlier outcomes",...(previous.length?previous:["No completed outcomes recorded"]), "", "Risk policy",policyText,"","System health",healthText].join("\n");
   const list=(lines:string[])=>lines.map(line=>`<li style="margin-bottom:8px">${escapeHTML(line)}</li>`).join("");
   const activityList=activity.map((line,i)=> {
@@ -106,7 +107,7 @@ export async function dailyReport(db:DB,broker:PaperBroker,now:Date,preview=fals
     <h2 style="font-size:18px">Open positions</h2><ul>${list(open.length?open:[observed?"None recorded":"Unavailable"])}</ul>
     <h2 style="font-size:18px">Broker activity</h2><ul>${activityList||list([quiet])}</ul>
     <h2 style="font-size:18px">Reviewed news</h2><ul>${evidence.length?evidence.map(item=>
-      `<li style="margin-bottom:8px">${escapeHTML(item.line)} <a href="${escapeHTML(item.url)}" style="color:#086353">Publisher</a></li>`).join(""):list(["No recently verified news in this reporting window."])}</ul>
+      `<li style="margin-bottom:8px">${escapeHTML(item.line)}${item.url?` <a href="${escapeHTML(item.url)}" style="color:#086353">Publisher</a>`:""}</li>`).join(""):list(["No recently verified news in this reporting window."])}</ul>
     <h2 style="font-size:18px">Earlier outcomes</h2><ul>${list(previous.length?previous:["No completed outcomes recorded"])}</ul>
     <h2 style="font-size:18px">Policy and system health</h2><p>${escapeHTML(policyText)}</p><p>${escapeHTML(healthText)}</p></td></tr>
     </table></td></tr></table></body></html>`;
@@ -163,7 +164,7 @@ export async function finalPilotReport(db:DB,broker:PaperBroker,now:Date) {
     `Estimated Gemini costs: ${counts.usd===null?"Unavailable":"$"+Number(counts.usd).toFixed(4)}.`,
     clear?"Post-close reconciliation confirmed zero positions and open orders.":
       `Exit or reconciliation exception. Last recorded positions: ${counts.positions}. Working orders: ${ending?.pending??"unavailable"}. Consult the broker ledger for follow-up.`,
-    ...evidence.flatMap(item=>{const url=evidenceURL(item.url); return url?[`${item.symbol} evidence: ${url.href}`]:[];}),
+    ...evidence.flatMap(item=>{const url=articleURL(item.url); return url?[`${item.symbol} evidence: ${url.href}`]:[];}),
   ];
   const auth=await mailboxAccess(db);
   return {stage:await sendOnce(db,auth,{id,recipient:FACULTY,subject:`Anchorline final paper pilot report | ${PILOT_END}`,plain:lines.join("\n")})};

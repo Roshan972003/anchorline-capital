@@ -115,7 +115,7 @@ const interpretation = z.strictObject({
   risks:z.array(z.string().min(3).max(200)).min(1).max(4),
 });
 export type Interpretation = z.infer<typeof interpretation>;
-export type Signal = Omit<Interpretation,"id"> & {evidenceTier?:"publisher"|"feed";summary:string;source:string;url:string;timestamp:string;credibility:number;utility:number;rationale:string};
+export type Signal = Omit<Interpretation,"id"> & {evidenceTier?:"publisher"|"feed";providerId?:string;headline?:string;summary:string;source:string;url:string;timestamp:string;credibility:number;utility:number;rationale:string};
 
 export function isFresh(published: Date, now: Date) {
   const age = +now - +published;
@@ -123,6 +123,8 @@ export function isFresh(published: Date, now: Date) {
 }
 export const isListingURL = (url:URL) => url.pathname==="/" || /^\/newsroom(?:\/|$)/.test(url.pathname) ||
   /latest-news-list\/?$/.test(url.pathname) || /-list\/?$/.test(url.pathname);
+// A link is shown as the original article only when it is not a category listing.
+export const articleURL = (raw:string) => {const url=evidenceURL(raw); return url && !isListingURL(url) ? url : null;};
 // Alpaca News carries a substantive copy of wire releases. When the wire's own page is unreadable by the server (HTTP 403) or the feed
 // links only a category listing, that copy is the evidence, labelled as such and held to stricter entry gates (feedTradable).
 export const feedEvidenceEnabled = () => process.env.FEED_EVIDENCE_ENABLED !== "false";
@@ -461,7 +463,7 @@ export async function analyzeNews(db:DB, now:Date) {
         const latest = (await db.query<{credibility:string;utility:string}>(`SELECT credibility,utility FROM source_learning
           WHERE source=$1 ORDER BY evaluated_at DESC,trade_id DESC LIMIT 1`,[item.source])).rows[0];
         const detail: Signal = {...claim,summary:clean(claim.excerpt),source:item.source,url:item.url,timestamp:item.published_at.toISOString(),
-          evidenceTier:tiers[index]==="feed" ? "feed" : "publisher",
+          evidenceTier:tiers[index]==="feed" ? "feed" : "publisher",providerId:item.id,headline:item.headline,
           credibility:Number(latest?.credibility ?? (item.source==="sec.gov" ? 0.91 : tiers[index]==="feed" ? 0.7 : 0.76)),
           utility:Number(latest?.utility ?? 0.5),
           rationale:`${claim.company} (${claim.symbol}) showed this ${claim.category} catalyst: “${claim.excerpt}”`};

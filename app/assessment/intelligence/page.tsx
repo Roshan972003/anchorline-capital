@@ -1,6 +1,6 @@
 import { ArrowUpRight } from "lucide-react";
 import { publicIntelligence } from "@/lib/intelligence";
-import { evidenceURL } from "@/lib/evidence";
+import { articleURL } from "@/lib/evidence";
 import { IST } from "@/lib/config";
 import { FilterTable } from "@/app/console/filter-table";
 import { AssessmentShell } from "../shell";
@@ -27,11 +27,11 @@ export default async function Intelligence() {
     <section className="panel"><header className="panel-head"><h2>Recent decisions and source evidence</h2><span className="subtle">Latest 25</span></header>
       <FilterTable label="decisions" filterLabel="Outcome" empty="No decisions are recorded yet."
         heads={["Symbol","Outcome","Reason","Source evidence","Decided (IST)"]}
-        records={data.decisions.map((d,i)=>{const src=d.url?evidenceURL(d.url):null;const outcome=d.accepted?"Entry":"Abstained";return {
+        records={data.decisions.map((d,i)=>{const src=d.url?articleURL(d.url):null;const outcome=d.accepted?"Entry":"Abstained";return {
           id:String(i),group:outcome,search:`${d.symbol??""} ${d.reason} ${d.headline??""}`,sort:[d.symbol,outcome,d.reason,d.headline,+d.decided_at],
           cells:[<b key="s">{d.symbol??"—"}</b>,<span key="o" className={`tag ${d.accepted?"positive":""}`}>{outcome}</span>,
             <span key="r">{d.reason}{d.confidence!=null&&<small className="muted"> · {d.confidence}% model confidence</small>}</span>,
-            src?<a key="u" className="subtle-link" href={src.href} rel="noreferrer" target="_blank">{d.headline??"Publisher article"} <ArrowUpRight size={13}/></a>:"—",
+            src?<a key="u" className="subtle-link" href={src.href} rel="noreferrer" target="_blank">{d.headline??"Publisher article"} <ArrowUpRight size={13}/></a>:<span key="u" className="muted">{d.headline??"—"}{d.url?" · wire page not available":""}</span>,
             time.format(d.decided_at)]};})}/>
     </section>
     <div className="split equal">

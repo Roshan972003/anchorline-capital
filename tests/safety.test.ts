@@ -9,7 +9,7 @@ import { dkimVerify } from "mailauth/lib/dkim/verify";
 import { FACULTY, authorizedCron, sessionDate } from "../lib/config";
 import { PAPER_ORIGIN, PaperBroker, type Account, type Order, type Position, type Session } from "../lib/alpaca";
 import { exposure, exitReason, holdingDeadline, pendingBuys, policySchema, sessionTime, sizeEntry, tradingWindow } from "../lib/risk";
-import { companyMatches, evidenceURL, feedTradable, isListingURL, preliminary, rotate, semanticEntry, supportsEntry, usageCost, verifyClaim, type Evidence, type Interpretation } from "../lib/evidence";
+import { companyMatches, evidenceURL, articleURL, feedTradable, isListingURL, preliminary, rotate, semanticEntry, supportsEntry, usageCost, verifyClaim, type Evidence, type Interpretation } from "../lib/evidence";
 import { gmailMetadata, inspectMail, messageMime, policyFromMail, pollInbox, refreshAccess, seal, sendControlledReportTest, unseal } from "../lib/gmail";
 import { aggregateFills, brokerClientId, canAttemptExit, learningScore } from "../lib/trading";
 import { MAY_OPERATE, ownFamily } from "../lib/auth";
@@ -362,4 +362,9 @@ test("retrospective news excludes future revisions, unknown timestamp and later 
   assert.equal(observedBy("2026-12-14T13:00:00Z","2026-12-15T04:00:00Z",open,cutoff),false);
   assert.equal(observedBy("2026-12-14T13:00:00Z",undefined,open,cutoff),false);
   assert.equal(observedBy("2026-12-14T18:00:00Z","2026-12-14T18:00:00Z",open,cutoff),false);
+});
+
+test("a wire category page is never offered as the original article",()=>{
+  assert.equal(articleURL("https://www.businesswire.com/newsroom/industry/pharma-list"),null);
+  assert.equal(articleURL("https://www.businesswire.com/news/home/20261216000001/en/Example-Announces-Agreement")?.hostname,"www.businesswire.com");
 });

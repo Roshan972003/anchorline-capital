@@ -6,7 +6,7 @@ import { EquityChart } from "@/app/equity-chart";
 import { Donut, Ring } from "@/app/viz";
 import { publicAssessment, type PublicAssessment } from "@/lib/assessment";
 import { IST, PILOT_START, sessionDate } from "@/lib/config";
-import { evidenceURL } from "@/lib/evidence";
+import { articleURL, evidenceURL } from "@/lib/evidence";
 import { publicIntelligence, type Intelligence } from "@/lib/intelligence";
 import { pilotTimeline } from "@/lib/pilot-assessment";
 import { briefKey, briefParagraphs } from "@/lib/portfolio-brief";
@@ -94,11 +94,11 @@ function Operations({intel}:{intel:Intelligence}) {
 function News({report}:{report:PublicAssessment}) {
   return <Panel title="Latest verified news" note="Publisher evidence" className="news-panel">
     {report.research.length?<div className="market-evidence">{report.research.map(item=>{
-      const source=evidenceURL(item.url);
+      const source=articleURL(item.url);
       return <article key={item.url+item.symbol}>
         <div className="ticker">{item.symbol}</div>
         <div><h3>{item.headline}</h3><p>{item.source} · {time.format(item.published_at)}</p>
-          {source&&<a className="subtle-link" href={source.href} rel="noreferrer" target="_blank">Publisher article <ArrowUpRight size={13}/></a>}</div>
+          {source?<a className="subtle-link" href={source.href} rel="noreferrer" target="_blank">Publisher article <ArrowUpRight size={13}/></a>:<small className="muted">Alpaca News copy · ref {item.id}</small>}</div>
         <div className="evidence-state"><span className="tag">{item.status==="candidate"?"Candidate":"Abstained"}</span><small>{item.category} · {item.confidence}%</small></div>
       </article>;
     })}</div>:<p className="empty">No verified publishable evidence is recorded yet.</p>}

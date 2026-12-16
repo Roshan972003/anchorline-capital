@@ -24,7 +24,7 @@ export type PublicAssessment={
   costs:{day:string;usd:string|null;unpriced:string}[];
   previousValue:number|null;
   allocation:{cash:number;equities:number}|null;
-  research:{symbol:string;headline:string;url:string;source:string;published_at:Date;status:string;category:string;confidence:number}[];
+  research:{id:string;symbol:string;headline:string;url:string;source:string;published_at:Date;status:string;category:string;confidence:number}[];
   brief:{focus:string;facts_key:string;written_at:Date}|null;
 };
 
@@ -70,7 +70,7 @@ export async function publicAssessment(view:AssessmentView):Promise<PublicAssess
         WHERE ny_session<(SELECT ny_session FROM snapshots ORDER BY recorded_at DESC LIMIT 1)
         ORDER BY recorded_at DESC LIMIT 1`,[share]),
       view==="investment"?db.query<PublicAssessment["research"][number]>(`
-        SELECT s.symbol,n.headline,n.url,n.source,n.published_at,n.analysis_status status,
+        SELECT s.symbol,n.id,n.headline,n.url,n.source,n.published_at,n.analysis_status status,
           s.detail->>'category' category,(s.detail->>'confidence')::int confidence
         FROM signals s JOIN news n ON n.id=s.news_id AND n.content_hash=s.content_hash
         WHERE n.analysis_status IN ('abstained','candidate') ORDER BY s.created_at DESC LIMIT 6`):null,
