@@ -42,6 +42,9 @@ Next.js on Vercel; Neon PostgreSQL as the system of record; Alpaca Paper for ord
 ## December 16 final release
 The final release adds the entry-rule and SEC-fallback fixes described in STATUS.md, with a date-independent integration test. Test results: 22 of 22 unit and 11 of 11 isolated PostgreSQL tests; production build and secret scan clean.
 
+## December 16 pipeline corrections
+Business Wire category-page links were silently dropping most large-company releases; the entry gate was a keyword list; one malformed model result could discard a batch. Corrected with structured event labels, a labelled Alpaca News copy tier for unreadable wires (can be disabled with one setting), and split-batch recovery. Details and the offline replay are in STATUS.md. Tests: 24 of 24 unit, 12 of 12 isolated PostgreSQL.
+
 ## Pending pilot outcomes
 Not yet observed and not claimed: twenty completed round trips, the first genuine faculty report, a faculty-authored policy email, final December 18 exits and final performance. Completed trades are counted only from reconciled broker fills.
 

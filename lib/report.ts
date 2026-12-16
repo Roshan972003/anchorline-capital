@@ -44,8 +44,8 @@ export async function dailyReport(db:DB,broker:PaperBroker,now:Date,preview=fals
       WHERE name IN ('trading','inbox','news') ORDER BY name,started_at DESC`);
   const rejections=await db.query<{reason:string;n:string}>(`SELECT reason,count(*) n FROM decisions WHERE NOT accepted AND
       decided_at>=$1 GROUP BY reason ORDER BY count(*) DESC,reason LIMIT 5`,[new Date(+now-24*3600_000)]);
-  const reviewed=await db.query<{symbol:string;headline:string;url:string;analysis_status:string;published_at:Date}>(`
-    SELECT DISTINCT ON (s.symbol) s.symbol,n.headline,n.url,n.analysis_status,n.published_at
+  const reviewed=await db.query<{symbol:string;headline:string;url:string;analysis_status:string;published_at:Date;tier:string|null}>(`
+    SELECT DISTINCT ON (s.symbol) s.symbol,n.headline,n.url,n.analysis_status,n.published_at,s.detail->>'evidenceTier' AS tier
     FROM signals s JOIN news n ON n.id=s.news_id AND n.content_hash=s.content_hash
     WHERE n.analysis_status IN ('candidate','abstained') AND n.published_at BETWEEN $1 AND $2 AND s.created_at <= $2
       AND NOT EXISTS (SELECT 1 FROM news newer WHERE newer.id=n.id AND newer.observed_at>n.observed_at)
@@ -53,7 +53,7 @@ export async function dailyReport(db:DB,broker:PaperBroker,now:Date,preview=fals
   `,[new Date(+now-24*3600_000),now]);
   const evidence=reviewed.rows.sort((a,b)=>+b.published_at-+a.published_at).slice(0,4).flatMap(item=>{
     const url=evidenceURL(item.url)?.href;
-    return url ? [{line:`${item.symbol} · ${item.headline} · ${item.analysis_status==="candidate"?"Awaiting market and risk checks":"Abstained"}`,url}] : [];
+    return url ? [{line:`${item.symbol} · ${item.headline} · ${item.analysis_status==="candidate"?"Awaiting market and risk checks":"Abstained"}${item.tier==="feed"?" · Alpaca News copy (wire page unreadable by the server)":""}`,url}] : [];
   });
   const observed=snapshot.rows[0];
   const last=outcomes.rows[0];

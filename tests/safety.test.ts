@@ -9,7 +9,7 @@ import { dkimVerify } from "mailauth/lib/dkim/verify";
 import { FACULTY, authorizedCron, sessionDate } from "../lib/config";
 import { PAPER_ORIGIN, PaperBroker, type Account, type Order, type Position, type Session } from "../lib/alpaca";
 import { exposure, exitReason, holdingDeadline, pendingBuys, policySchema, sessionTime, sizeEntry, tradingWindow } from "../lib/risk";
-import { companyMatches, evidenceURL, preliminary, rotate, supportsEntry, usageCost, verifyClaim, type Evidence, type Interpretation } from "../lib/evidence";
+import { companyMatches, evidenceURL, feedTradable, isListingURL, preliminary, rotate, semanticEntry, supportsEntry, usageCost, verifyClaim, type Evidence, type Interpretation } from "../lib/evidence";
 import { gmailMetadata, inspectMail, messageMime, policyFromMail, pollInbox, refreshAccess, seal, sendControlledReportTest, unseal } from "../lib/gmail";
 import { aggregateFills, brokerClientId, canAttemptExit, learningScore } from "../lib/trading";
 import { MAY_OPERATE, ownFamily } from "../lib/auth";
@@ -148,6 +148,31 @@ test("missing, stale or mismatched evidence cannot be promoted",()=>{
   assert.ok(!companyMatches("Different Holdings","Northstar Corp"));
   assert.equal(evidenceURL("https://www.benzinga.com.at.tld/story"),null);
   assert.equal(evidenceURL("https://internal@www.benzinga.com/story"),null);
+});
+
+test("semantic event labels gate entries; completeness, subject and materiality are required",()=>{
+  const base={...claim,category:"operations" as const,direction:"up" as const,excerpt:"Northstar won a large framework order"};
+  assert.equal(semanticEntry({...base,event:"purchase_order",completed:true,subject:true}),true);
+  assert.equal(supportsEntry({...base,event:"purchase_order",completed:true,subject:true}),true);
+  assert.equal(supportsEntry({...base,event:"product_launch",completed:true,subject:true}),false);
+  assert.equal(supportsEntry({...base,event:"purchase_order",completed:false,subject:true}),false);
+  assert.equal(supportsEntry({...base,event:"purchase_order",completed:true,subject:false}),false);
+  assert.equal(supportsEntry({...base,event:"purchase_order",completed:true,subject:true,direction:"uncertain"}),false);
+  assert.equal(supportsEntry({...base,event:"purchase_order",completed:true,subject:true,excerpt:"Northstar might receive an order"}),false);
+  assert.equal(supportsEntry({...base,event:"material_operational",completed:true,subject:true,excerpt:"Northstar opened a plant"}),false);
+  assert.equal(supportsEntry({...base,event:"material_operational",completed:true,subject:true,excerpt:"Northstar opened a 50 MW plant"}),true);
+  assert.equal(feedTradable({...base,event:"purchase_order",completed:true,subject:true,confidence:95}),true);
+  assert.equal(feedTradable({...base,event:"purchase_order",completed:true,subject:true,confidence:85}),false);
+  assert.equal(feedTradable({...base,event:"material_operational",completed:true,subject:true,confidence:95,excerpt:"Northstar opened a 50 MW plant"}),false);
+});
+test("wire category pages are listings; feed copy makes them eligible only for long wire text",()=>{
+  assert.equal(isListingURL(new URL("https://www.businesswire.com/newsroom/industry/health")),true);
+  assert.equal(isListingURL(new URL("https://www.prnewswire.com/news-releases/financial-services-latest-news/banking-financial-services-list/")),true);
+  assert.equal(isListingURL(new URL("https://www.globenewswire.com/news-release/2026/12/15/1/0/en/a-title.html")),false);
+  const wire:Evidence={...article,source:"businesswire.com",url:"https://www.businesswire.com/newsroom/industry/health",body:article.body+" ".repeat(0)+"x".repeat(0)};
+  assert.equal(preliminary({...wire,body:wire.body.padEnd(400," contract")},now),true);
+  assert.equal(preliminary(wire,now),false);
+  assert.equal(preliminary({...wire,source:"example.com",body:wire.body.padEnd(400," contract")},now),false);
 });
 
 test("SEC lookup candidates rotate between runs without losing any issuer",()=>{

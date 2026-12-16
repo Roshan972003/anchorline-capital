@@ -430,3 +430,54 @@ test("a post-deadline exit stays in realized P&L and breaches but is not a compl
   await db.query("DELETE FROM outcomes WHERE trade_id='late-fixture'");
   await db.query("DELETE FROM order_intents WHERE client_id='late-fixture'");
 });
+
+test("feed-copy evidence, split-batch recovery and a malformed claim never discard valid opportunities",async t=>{
+  const modelEnv={GEMINI_MODEL:"gemini-3.5-flash-lite",GEMINI_API_KEY:"fixture"};
+  const previous=Object.fromEntries(Object.keys(modelEnv).map(key=>[key,process.env[key]]));
+  Object.assign(process.env,modelEnv);
+  const ids=["alpaca:9001","alpaca:9002","alpaca:9003"];
+  t.after(async ()=>{
+    for (const [key,value] of Object.entries(previous)) { if (value===undefined) delete process.env[key]; else process.env[key]=value; }
+    await db.query("DELETE FROM decisions WHERE dedupe_key LIKE 'verify:%' AND symbol IN ('ALDB','BRVO','CRYX')");
+    await db.query("DELETE FROM signals WHERE symbol IN ('ALDB','BRVO','CRYX')");
+    await db.query("DELETE FROM news WHERE id = ANY($1)",[ids]);
+  });
+  const body=(name:string,tail:string)=>`${name} today announced ${tail} The agreement is effective immediately and covers deliveries through the next three fiscal years, according to the company statement distributed to investors and the press. Management said it would provide further detail on its next earnings call and in its regular investor filings with the securities regulator.`;
+  const items=[
+    {id:ids[0],sym:"ALDB",name:"Aldebaran Systems",tail:"it has signed a multi-year supply contract with a national utility valued at $48 million."},
+    {id:ids[1],sym:"BRVO",name:"Bravo Labs",tail:"it has signed a multi-year supply contract with a regional grid operator."},
+    {id:ids[2],sym:"CRYX",name:"Cryx Holdings",tail:"it has signed a multi-year supply contract with a state agency."},
+  ];
+  for (const item of items) await db.query(`INSERT INTO news(id,content_hash,source,headline,body,url,published_at,symbols,metadata,analysis_status)
+    VALUES ($1,$2,'businesswire.com',$3,$4,'https://www.businesswire.com/newsroom/industry/energy',$5,$6,$7,'pending')`,
+  [item.id,"h"+item.id,`${item.name} signs supply contract`,body(item.name,item.tail),new Date(+time-120_000).toISOString(),[item.sym],JSON.stringify({company:item.name})]);
+  const quote=(item:typeof items[number])=>`${item.name} today announced ${item.tail}`;
+  const claim=(item:typeof items[number],extra:object)=>({id:item.id,symbol:item.sym,company:item.name,excerpt:quote(item),category:"contract",direction:"up",
+    event:"contract_signed",completed:true,subject:true,confidence:95,horizon:2,risks:["Delivery risk"],...extra});
+  let calls=0;
+  t.mock.method(globalThis,"fetch",async (target:URL,init?:RequestInit)=>{
+    const url=new URL(target);
+    if (url.hostname!=="generativelanguage.googleapis.com") assert.fail("Listing pages must not be fetched: "+url.href);
+    const request=JSON.parse(String(init?.body));
+    const batch=JSON.parse(request.contents[0].parts[0].text) as {id:string;publisherText:string}[];
+    assert.ok(batch.every(entry=>entry.publisherText.includes("today announced")),"feed copy is the evidence");
+    const reply=(claims:unknown)=>Response.json({usageMetadata:{promptTokenCount:500,candidatesTokenCount:200},
+      candidates:[{finishReason:"STOP",content:{parts:[{text:JSON.stringify(claims)}]}}]});
+    calls++;
+    if (calls===1) return reply({claims:"not-an-array"});
+    if (batch.length===2) return reply({claims:[claim(items[0],{}),{...claim(items[1],{}),excerpt:"short"}]});
+    return reply({claims:[claim(items[2],{confidence:85})]});
+  });
+  const result=await lockedJob("news-feed-test",99006,connection=>analyzeNews(connection,time));
+  assert.equal(result.status,"ok",JSON.stringify(result));
+  assert.equal(calls,3,"one failed batch call plus two bounded halves");
+  const status=Object.fromEntries((await db.query("SELECT id,analysis_status FROM news WHERE id = ANY($1)",[ids])).rows.map(row=>[row.id,row.analysis_status]));
+  assert.equal(status[ids[0]],"candidate");
+  assert.equal(status[ids[1]],"model_retry");
+  assert.equal(status[ids[2]],"abstained");
+  const signal=(await db.query("SELECT detail FROM signals WHERE symbol='ALDB'")).rows[0].detail;
+  assert.equal(signal.evidenceTier,"feed");
+  assert.equal(signal.credibility,0.7);
+  const rejected=(await db.query("SELECT reason FROM decisions WHERE symbol='CRYX'")).rows[0];
+  assert.match(rejected.reason,/Feed-copy evidence/);
+});
