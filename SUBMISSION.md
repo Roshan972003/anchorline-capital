@@ -39,6 +39,9 @@ Next.js on Vercel; Neon PostgreSQL as the system of record; Alpaca Paper for ord
 ## December 15 session audit (production records)
 238 wire articles collected (220 symbols), 116 filtered before analysis, 121 abstained, 1 candidate. 31 Gemini calls (about $0.056 at list price, 7 failed on output format and were retried). 15 verified signals; 0 qualified entries: the one candidate was rejected by the asset-name guard (the issuer in the release was not the tagged security) and the liquidity gate. 0 order intents, orders, fills, positions or completed trades; equity stayed $100,000.00. Scheduler: 288 of 288 deliveries OK; 6 news runs failed on Gemini output format and 17 inbox runs on Gmail connection timeouts, all retried successfully. Details are in STATUS.md.
 
+## December 16 final release
+The final release adds the entry-rule and SEC-fallback fixes described in STATUS.md, with a date-independent integration test. Test results: 22 of 22 unit and 11 of 11 isolated PostgreSQL tests; production build and secret scan clean.
+
 ## Pending pilot outcomes
 Not yet observed and not claimed: twenty completed round trips, the first genuine faculty report, a faculty-authored policy email, final December 18 exits and final performance. Completed trades are counted only from reconciled broker fills.
 

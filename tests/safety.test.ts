@@ -9,7 +9,7 @@ import { dkimVerify } from "mailauth/lib/dkim/verify";
 import { FACULTY, authorizedCron, sessionDate } from "../lib/config";
 import { PAPER_ORIGIN, PaperBroker, type Account, type Order, type Position, type Session } from "../lib/alpaca";
 import { exposure, exitReason, holdingDeadline, pendingBuys, policySchema, sessionTime, sizeEntry, tradingWindow } from "../lib/risk";
-import { companyMatches, evidenceURL, preliminary, supportsEntry, usageCost, verifyClaim, type Evidence, type Interpretation } from "../lib/evidence";
+import { companyMatches, evidenceURL, preliminary, rotate, supportsEntry, usageCost, verifyClaim, type Evidence, type Interpretation } from "../lib/evidence";
 import { gmailMetadata, inspectMail, messageMime, policyFromMail, pollInbox, refreshAccess, seal, sendControlledReportTest, unseal } from "../lib/gmail";
 import { aggregateFills, brokerClientId, canAttemptExit, learningScore } from "../lib/trading";
 import { MAY_OPERATE, ownFamily } from "../lib/auth";
@@ -148,6 +148,14 @@ test("missing, stale or mismatched evidence cannot be promoted",()=>{
   assert.ok(!companyMatches("Different Holdings","Northstar Corp"));
   assert.equal(evidenceURL("https://www.benzinga.com.at.tld/story"),null);
   assert.equal(evidenceURL("https://internal@www.benzinga.com/story"),null);
+});
+
+test("SEC lookup candidates rotate between runs without losing any issuer",()=>{
+  const list=["A","B","C","D","E"];
+  const a=rotate(list,new Date(0)), b=rotate(list,new Date(480_000));
+  assert.deepEqual([...a].sort(),list);
+  assert.notDeepEqual(a.slice(0,4),b.slice(0,4));
+  assert.deepEqual(rotate(["A"],new Date(0)),["A"]);
 });
 
 test("source utility updates gradually and Gemini usage accounts for explicit rates",()=>{

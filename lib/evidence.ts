@@ -213,6 +213,12 @@ export async function validateSecIngestion(db:DB,now:Date) {
   return {historicalFilingVerified:Boolean(row),stored,publishedAt:row?.published_at??null};
 }
 
+// SEC lookups are capped at four issuers per run, so rotate the candidate list each run to avoid re-checking the same four.
+export function rotate<T>(items:T[], now:Date) {
+  if (items.length < 2) return items;
+  const start=Math.floor(+now/480_000) % items.length;
+  return [...items.slice(start),...items.slice(0,start)];
+}
 export async function ingestNews(db:DB, broker:PaperBroker, now:Date) {
   const start = new Date(+now-12*60*60_000).toISOString();
   let token: string|undefined;
@@ -234,8 +240,12 @@ export async function ingestNews(db:DB, broker:PaperBroker, now:Date) {
     token=result.next_page_token;
     if (!token) break;
   }
-  const sec = await ingestSec(db,[...new Set([...priority,...secSymbols])],now).then(filings=>({filings,error:null})).catch(error=>({filings:0,error:safeError(error)}));
-  return {newsObserved:stored,secFilings:sec.filings,secError:sec.error,secSymbols:Math.min(4,new Set([...priority,...secSymbols]).size),
+  // Issuers whose wire release was unreadable in the last 30 hours (publisher 403) get their SEC filings checked first.
+  const blocked = (await db.query<{symbol:string}>(`SELECT DISTINCT symbol FROM decisions WHERE reason='Public article could not be verified'
+    AND symbol IS NOT NULL AND decided_at > $1`,[new Date(+now-30*60*60_000)])).rows.map(row=>row.symbol);
+  const secQueue = [...rotate([...new Set([...priority,...blocked])],now),...secSymbols];
+  const sec = await ingestSec(db,[...new Set(secQueue)],now).then(filings=>({filings,error:null})).catch(error=>({filings:0,error:safeError(error)}));
+  return {newsObserved:stored,secFilings:sec.filings,secError:sec.error,secSymbols:Math.min(4,new Set(secQueue).size),
     secConfigured:Boolean(process.env.SEC_USER_AGENT),feedPageCapReached:Boolean(token)};
 }
 

@@ -191,6 +191,8 @@ test("Gmail reservations make duplicate daily delivery idempotent in PostgreSQL"
   assert.equal(attempts,1);
   const stored=(await db.query("SELECT status,gmail_id FROM outgoing_mail WHERE id=$1",[mail.id])).rows[0];
   assert.deepEqual(stored,{status:"sent",gmail_id:"gmail-mocked"});
+  // Pin the stored send time to the fixture's clock: fills are dated 2026-12-15, and the report's "since the previous report" bound reads this row.
+  await db.query("UPDATE outgoing_mail SET created_at=$2 WHERE id=$1",[mail.id,time.toISOString()]);
   process.env.EMAIL_DELIVERY_ENABLED="false";
 });
 
