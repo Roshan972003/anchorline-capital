@@ -2,10 +2,10 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { Resolver } from "node:dns/promises";
 import { dkimVerify } from "mailauth/lib/dkim/verify";
 import { exchangeToken, inboxScope, sendScope, type GoogleTokens } from "./auth";
-import { FACULTY, jsonRequest, mailEnabled, PILOT_END, PILOT_START, requireEnv, ServiceError, sessionDate } from "./config";
+import { FACULTY, jsonRequest, mailEnabled, PILOT_START, requireEnv, ServiceError, sessionDate } from "./config";
 import { audit, database, type DB, POLICY_LOCK, transaction } from "./db";
 import { sha } from "./evidence";
-import { type Policy, policySchema } from "./risk";
+import { type Policy, policySchema, sessionTime } from "./risk";
 
 const gmail = "https://gmail.googleapis.com/gmail/v1/users/me";
 const mailboxName=()=>requireEnv("OPERATIONAL_GMAIL_ADDRESS").trim().toLowerCase();
@@ -182,7 +182,7 @@ export async function inspectMail(raw:Buffer,receivedAt:Date,mailbox:string,vali
   }
   return {ok:true,subject:subject.slice(0,500),content,fingerprint:sha(FACULTY+":"+messageId.toLowerCase()),messageId};
 }
-type PolicyResult = {status:"applied";settings:Policy;reason:string}|{status:"question"|"clarify"|"rejected";reason:string};
+type PolicyResult = {status:"applied";settings:Policy;reason:string;effectiveDate?:string}|{status:"question"|"clarify"|"rejected";reason:string};
 export function policyFromMail(subject:string,body:string,existing:Policy):PolicyResult {
   const content=body.replace(/\r/g,"").trim();
   const policySubject=/\b(policy|pilot conditions|risk settings|strategy change|pause|resume)\b/i.test(subject);
@@ -197,7 +197,13 @@ export function policyFromMail(subject:string,body:string,existing:Policy):Polic
   const fields: Record<string,keyof Policy> = {reservepct:"reservePct",cashreserve:"reservePct",positionpct:"positionPct",
     positionsize:"positionPct",confidencemin:"confidenceMin",minimumconfidence:"confidenceMin",maxpositions:"maxPositions",
     maximumpositions:"maxPositions",stoppct:"stopPct",stoploss:"stopPct",profitpct:"profitPct",
-    takeprofit:"profitPct",drawdownpct:"drawdownPct",drawdownlimit:"drawdownPct"};
+    takeprofit:"profitPct",drawdownpct:"drawdownPct",drawdownlimit:"drawdownPct",maxstockpct:"maxStockPct",maxperstock:"maxStockPct",
+    singlestocklimit:"maxStockPct",stocklimit:"maxStockPct"};
+  const cap=withoutSignoff.match(/no single (?:stock|position|holding)\b[^.]*?\b(?:more than|over|above|exceed(?:s|ing)?)\s+(\d+(?:\.\d+)?)\s*%/i);
+  if (cap) patch.maxStockPct=Number(cap[1]);
+  const from=withoutSignoff.match(/\b(?:from|starting|effective)\b[\s\S]{0,80}?\b(\d{1,2})(?:st|nd|rd|th)?\s+(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{4})/i);
+  const month=from ? ["january","february","march","april","may","june","july","august","september","october","november","december"].indexOf(from[2].toLowerCase())+1 : 0;
+  const effectiveDate=from ? `${from[3]}-${String(month).padStart(2,"0")}-${from[1].padStart(2,"0")}` : undefined;
   const clauses=withoutSignoff.split(/[\n;]+/).map(line=>line.trim()).filter(Boolean);
   if (!clauses.length) return {status:"clarify",reason:"Specify one setting and its new value per line."};
   for (const line of clauses) {
@@ -207,13 +213,14 @@ export function policyFromMail(subject:string,body:string,existing:Policy):Polic
       continue;
     }
     const match=line.match(/^(?:(?:please )?(?:set|change|update|increase|decrease|reduce|raise|lower) (?:the )?)?([a-z][a-z _-]{2,28}?)\s*(?:=|:|\bto\b)\s*(\d+(?:\.\d+)?)\s*(%)?[.!]?$/i);
+    if (cap && !match) continue;
     const field=match ? fields[match[1].toLowerCase().replace(/[ _-]/g,"")] : undefined;
     if (!match || !field || field in patch || (field==="maxPositions" && match[3])) return {status:"clarify",reason:"Specify supported settings and absolute values, for example cash reserve = 30%."};
     patch[field]=Number(match[2]);
   }
   const parsed=policySchema.safeParse({...existing,...patch});
   if (!parsed.success) return {status:"rejected",reason:"At least one value is outside the allowable policy range."};
-  return {status:"applied",reason:"Policy update applied.",settings:parsed.data};
+  return {status:"applied",reason:"Policy update applied.",settings:parsed.data,effectiveDate};
 }
 
 const emailPattern=/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
@@ -298,7 +305,7 @@ async function deliverOnce(db:DB,auth:MailSender,mail:OutboundMail) {
 
 export async function pollInbox(db:DB,now:Date,verifyMessage:typeof inspectMail=inspectMail) {
   const date=sessionDate(now);
-  if (date<PILOT_START || date>PILOT_END) return {stage:"outside pilot"};
+  if (date<PILOT_START) return {stage:"outside pilot"};
   const auth=await mailboxAccess(db).catch(error => {
     if (error instanceof ServiceError && error.service==="Gmail" &&
         error.status===401 && error.message==="Gmail 401 (mailbox not linked)") return null;
@@ -349,10 +356,11 @@ export async function pollInbox(db:DB,now:Date,verifyMessage:typeof inspectMail=
         policyFromMail(checked.subject,checked.content,prior);
       let reason=parsed.reason;
       if (parsed.status==="applied") {
-        const updated=(await db.query<{id:string}>(`INSERT INTO policy_versions(settings,origin) VALUES ($1,$2) RETURNING id`,
-          [JSON.stringify(parsed.settings),"gmail:"+id])).rows[0];
+        const later=parsed.effectiveDate ? sessionTime(parsed.effectiveDate,"09:30") : null;
+        const updated=(await db.query<{id:string}>(`INSERT INTO policy_versions(settings,origin,effective_at) VALUES ($1,$2,COALESCE($3,now())) RETURNING id`,
+          [JSON.stringify(parsed.settings),"gmail:"+id,later && +later>+now ? later : null])).rows[0];
         await audit(db,"policy.updated",{id:updated.id,source:"gmail",mailId:id});
-        reason+=` Version ${updated.id}. ${Object.entries(parsed.settings).map(([key,value])=>`${key}=${value}`).join(", ")}.`;
+        reason+=` Version ${updated.id}${later && +later>+now ? `, effective ${later.toISOString()}` : ""}. ${Object.entries(parsed.settings).map(([key,value])=>`${key}=${value}`).join(", ")}.`;
       }
       await db.query("UPDATE incoming_mail SET status=$2,reason=$3 WHERE id=$1",[id,parsed.status,reason]);
       if (mailEnabled() && !reportTestRecipient()) {

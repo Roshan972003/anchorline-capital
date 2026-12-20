@@ -11,6 +11,7 @@ export const policySchema = z.strictObject({
   stopPct: z.number().min(0.5).max(5),
   profitPct: z.number().min(0.5).max(15),
   drawdownPct: z.number().min(1).max(10),
+  maxStockPct: z.number().min(1).max(10).default(10),
   paused: z.boolean(),
 });
 export type Policy = z.infer<typeof policySchema>;
@@ -82,7 +83,7 @@ export function sizeEntry({symbol, book, policy, signal, snapshot, now, peak}: {
   }
   if (book.values.has(symbol)) return {ok:false,reason:"Existing position or pending order"};
   if (book.values.size >= policy.maxPositions) return {ok:false,reason:"Position count limit"};
-  if (book.maxPct > 10) return {ok:false,reason:"Portfolio exposure already exceeds 10%"};
+  if (book.maxPct > policy.maxStockPct) return {ok:false,reason:`Portfolio exposure already exceeds ${policy.maxStockPct}%`};
   if (!Number.isFinite(peak) || book.equity < peak*(1-policy.drawdownPct/100)) return {ok:false,reason:"Drawdown threshold reached"};
   const q = snapshot?.latestQuote;
   const bar = snapshot?.prevDailyBar;
@@ -99,7 +100,7 @@ export function sizeEntry({symbol, book, policy, signal, snapshot, now, peak}: {
   const limit = Math.ceil(q.ap * 100) / 100;
   const available = Math.min(
     book.equity*policy.positionPct/100,
-    book.equity*0.10 - (book.values.get(symbol)||0),
+    book.equity*policy.maxStockPct/100 - (book.values.get(symbol)||0),
     book.cash-book.committed-book.equity*policy.reservePct/100-1,
   );
   // Alpaca US quote sizes are round lots. A small order limits the impact of partial fills.
@@ -110,7 +111,7 @@ export function sizeEntry({symbol, book, policy, signal, snapshot, now, peak}: {
 export function exitReason(position: Position, deadline: Date, now: Date, policy: Policy, book:Exposure|null) {
   if (+now >= +deadline-40*60_000) return "Holding deadline";
   const value = Number(position.market_value);
-  if (book && value/book.equity >= 0.095) return "Concentration drift";
+  if (book && value/book.equity >= (policy.maxStockPct-0.5)/100) return "Concentration drift";
   const basis = Number(position.avg_entry_price);
   const current = Number(position.current_price);
   if (!Number.isFinite(basis+current) || basis <= 0 || current <= 0) return null;

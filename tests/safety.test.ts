@@ -368,3 +368,20 @@ test("a wire category page is never offered as the original article",()=>{
   assert.equal(articleURL("https://www.businesswire.com/newsroom/industry/pharma-list"),null);
   assert.equal(articleURL("https://www.businesswire.com/news/home/20261216000001/en/Example-Announces-Agreement")?.hostname,"www.businesswire.com");
 });
+
+test("faculty 5% per-stock instruction in plain sentences is applied from the stated session",()=>{
+  const body="Hello,\n\nAfter today's committee review, the pilot's limit has changed. From\nthe US trading session of Monday 21 December 2026, no single stock may\nbe more than 5% of the portfolio (it was 10%). This applies to new\npurchases and to anything you already hold.\n\nPlease reply to confirm you have received this, and keep sending the\nevening report.\n\nKarthik\nAnchorline Capital";
+  const result=policyFromMail("Change to pilot conditions: 5% limit per stock",body,policy);
+  assert.equal(result.status,"applied");
+  if (result.status==="applied") {
+    assert.equal(result.settings.maxStockPct,5);
+    assert.equal(result.effectiveDate,"2026-12-21");
+    assert.equal(result.settings.reservePct,policy.reservePct);
+  }
+  const capped={...policy,maxStockPct:5};
+  const book=exposure(account,[{...position,market_value:"4600"}],new Map())!;
+  assert.equal(exitReason({...position,market_value:"4600"},new Date(+now+4*3600_000),now,capped,book),"Concentration drift");
+  assert.equal(exitReason({...position,market_value:"4600"},new Date(+now+4*3600_000),now,policy,book),null);
+  assert.equal(sizeEntry({symbol:"TEST",book:exposure(account,[{...position,market_value:"5000"}],new Map())!,policy:capped,
+    signal:{confidence:95,credibility:.9,utility:.9},snapshot:undefined,now,peak:100000}).ok,false);
+});

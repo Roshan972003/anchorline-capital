@@ -10,6 +10,7 @@ export const riskFields=[
   {name:"stopPct",label:"Stop threshold",min:.5,max:5,step:.1},
   {name:"profitPct",label:"Take-profit threshold",min:.5,max:15,step:.1},
   {name:"drawdownPct",label:"Drawdown pause",min:1,max:10,step:.1},
+  {name:"maxStockPct",label:"Maximum per stock",min:1,max:10,step:.5},
 ] as const;
 
 export function parsePolicyForm(form:FormData) {
