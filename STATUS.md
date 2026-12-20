@@ -127,3 +127,10 @@ Replaced the stacked-card dashboard with an analytical bento composition: Geist 
 - Checked Investment Head, Owner, Family and Intelligence in dark and light themes at 1440 px: no overlap, no clipping, no horizontal scroll, charts render, navigation and controls work. One defect fixed: tertiary text and some light-theme accents were below 4.5:1 and were darkened or lightened accordingly.
 - Animations are declared only inside prefers-reduced-motion: no-preference; the two always-on indicators have explicit reduce rules.
 - Frontend development is frozen after this release.
+
+## Dec 20: faculty policy email (5% per stock)
+
+- Dec 18 14:51 UTC: the faculty instruction "no single stock may be more than 5%, from Monday 21 December, including current holdings; confirm receipt" arrived. It was **not applied**: the parser read only `setting = value` lines, and the 10% limit was a constant in the code, not a policy setting. The automatic reply asked for a different format and was not a confirmation. This was found on Dec 20, not at the time.
+- Fixed in 58cb82c: `maxStockPct` is now a policy setting (default 10, range 1-10) used for entry sizing, the exposure check and the concentration exit (cap minus 0.5 points); the parser reads the plain sentence and the "from <date>" session. Unit tests 30/30 pass; the isolated PostgreSQL run has one failure that is identical on the previous code (fixture news dated 15 Dec has aged out of the report's recent-news window).
+- Applied on production as policy version 2 (maxStockPct=5, effective 21 Dec 14:30 UTC, the US open), with the original email relabelled honestly as reprocessed. One confirmation was sent by the system's own mailer. Nothing was held at that point: the pilot ended 18 Dec fully in cash.
+- Not changed: the pilot window (18 Dec). Entries and the daily report remain gated to it. The dashboard's concentration guardrail still shows a 10% reference.
