@@ -3,7 +3,7 @@ import { timingSafeEqual } from "node:crypto";
 export const INITIAL_CAPITAL = 100_000;
 export const FACULTY = process.env.FACULTY_EMAIL?.trim().toLowerCase() || "";
 export const PILOT_START = "2026-12-14";
-export const PILOT_END = "2026-12-18";
+export const PILOT_END = process.env.PILOT_END?.match(/^\d{4}-\d{2}-\d{2}$/)?.[0] ?? "2026-12-18";
 export const TIMEZONE = "America/New_York";
 export const IST = "Asia/Kolkata";
 export const entryEnabled = () => process.env.PAPER_EXECUTION_ENABLED === "true";

@@ -3,7 +3,7 @@ import { AnchorMark } from "../anchor-mark";
 import { ThemeToggle } from "../workspace-tools";
 import Link from "next/link";
 import { identity } from "@/lib/auth";
-import { databaseConnectionString } from "@/lib/config";
+import { databaseConnectionString, PILOT_END } from "@/lib/config";
 
 export const dynamic="force-dynamic";
 export const metadata={title:"Admin login | Anchorline Capital",robots:{index:false}};
@@ -27,7 +27,7 @@ export default async function Landing() {
       </div>
       <section className="landing-brief" aria-label="Pilot mandate">
         <header><ChartNoAxesCombined size={19}/><h2>Pilot mandate</h2></header>
-        <dl><div><dt>Initial paper capital</dt><dd>$100,000</dd></div><div><dt>US market sessions</dt><dd>Dec 14–18, 2026</dd></div>
+        <dl><div><dt>Initial paper capital</dt><dd>$100,000</dd></div><div><dt>US market sessions</dt><dd>{`Dec 14–${Number(PILOT_END.slice(8))}, 2026`}</dd></div>
           <div><dt>Maximum stock exposure</dt><dd>10%</dd></div><div><dt>Completed trade target</dt><dd>20</dd></div></dl>
       </section>
     </div>

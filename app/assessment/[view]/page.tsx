@@ -5,7 +5,7 @@ import { FilterTable } from "@/app/console/filter-table";
 import { EquityChart } from "@/app/equity-chart";
 import { Donut, Ring } from "@/app/viz";
 import { publicAssessment, type PublicAssessment } from "@/lib/assessment";
-import { IST, PILOT_START, sessionDate } from "@/lib/config";
+import { IST, PILOT_END, PILOT_START, sessionDate } from "@/lib/config";
 import { articleURL, evidenceURL } from "@/lib/evidence";
 import { publicIntelligence, type Intelligence } from "@/lib/intelligence";
 import { pilotTimeline } from "@/lib/pilot-assessment";
@@ -123,7 +123,7 @@ function Activity({intel}:{intel:Intelligence}) {
 }
 
 function PilotDays({days}:{days:Awaited<ReturnType<typeof pilotTimeline>>}) {
-  return <Panel title="Five-day pilot" note="US sessions, Dec 14–18">
+  return <Panel title="Pilot" note={`US sessions, Dec 14–${Number(PILOT_END.slice(8))}`}>
     {days?<ul className="days">{days.map(day=>{
       const future=day.date>sessionDate(new Date()) || Boolean(day.open && new Date()<sessionTime(day.date,day.open));
       const label=day.date===PILOT_START && Number(day.open_armed)===0?"Missed live":Number(day.open_armed)>0?"Armed":future?"Upcoming":"Not armed";

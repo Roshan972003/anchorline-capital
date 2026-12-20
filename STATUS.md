@@ -134,3 +134,9 @@ Replaced the stacked-card dashboard with an analytical bento composition: Geist 
 - Fixed in 58cb82c: `maxStockPct` is now a policy setting (default 10, range 1-10) used for entry sizing, the exposure check and the concentration exit (cap minus 0.5 points); the parser reads the plain sentence and the "from <date>" session. Unit tests 30/30 pass; the isolated PostgreSQL run has one failure that is identical on the previous code (fixture news dated 15 Dec has aged out of the report's recent-news window).
 - Applied on production as policy version 2 (maxStockPct=5, effective 21 Dec 14:30 UTC, the US open), with the original email relabelled honestly as reprocessed. One confirmation was sent by the system's own mailer. Nothing was held at that point: the pilot ended 18 Dec fully in cash.
 - Not changed: the pilot window (18 Dec). Entries and the daily report remain gated to it. The dashboard's concentration guardrail still shows a 10% reference.
+
+## Dec 20: pilot continued for a further week
+
+- At the owner's request the pilot continues past the brief's 14-18 Dec window. `PILOT_END` is now an environment setting (code default stays 2026-12-18); production is set to 2026-12-24 (Fri 25 Dec is a market holiday, 24 Dec is an early close). Entries, the 3-trading-day holding deadline, daily reports, news lane and the final report all follow this date; the final report for 18 Dec was already sent and a new final report is due after the 24 Dec close.
+- The faculty 5% per-stock limit (policy version 2) takes effect at the 21 Dec open. Activation flags and credentials were not touched.
+- The 14-18 Dec records are unchanged and remain the brief's assessed window.
